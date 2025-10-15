@@ -1,0 +1,870 @@
+#include <iostream>
+#include <string>
+#include <vector>
+#include <map>
+#include <unistd.h>
+#include <linux/limits.h>
+#include "core/TaskParser.h"
+#include "core/TaskInfo.h"
+#include "input/GaussianInputGenerator.h"
+#include "input/OrcaInputGenerator.h"
+#include "input/OtherInputGenerator.h"
+#include "core/CommandProcessor.h"
+#include "core/GeometryProcessor.h"
+#include "utils/StringUtils.h"
+#include "utils/PathUtils.h"
+#include "utils/EnvUtils.h"
+#include "Logger.h"
+#include "Archive.h"
+#include "utils/TaskUtils.h"
+#include "utils/ConfigUtils.h"
+
+// 配置项列表：
+// BANETASK_SCRIPTS_PATH - 脚本路径
+// BANETASK_WFN_EXAMPLES_PATH - WFN示例路径  
+// BANETASK_EXTERNAL_SCRIPTS_PATH - 外部脚本路径
+// BANETASK_TASK_PATH - 任务搜索路径
+// BANETASK_LOG_PATH - 日志输出路径（如未设置则使用BANETASK_TASK_PATH）
+
+// 使用ConfigUtils统一处理配置文件读取
+
+
+void printUsage(const std::string& programName) {
+    auto& logger = Logger::getInstance();
+    
+    // 读取配置文件
+    std::map<std::string, std::string> config = ConfigUtils::readConfigFile("banetask.conf");
+    std::string configFilePath = ConfigUtils::getConfigFilePath("banetask.conf");
+    // 获取环境变量的实际值，如果环境变量不存在则使用配置文件的值，如果配置文件也没有则使用默认值
+    std::string scriptsPath = EnvUtils::get("BANETASK_SCRIPTS_PATH", 
+                             config.count("BANETASK_SCRIPTS_PATH") ? config["BANETASK_SCRIPTS_PATH"] : "/usr/share/banetask/scripts");
+    
+    std::string wfnExamplesPath = EnvUtils::get("BANETASK_WFN_EXAMPLES_PATH", 
+                                 config.count("BANETASK_WFN_EXAMPLES_PATH") ? config["BANETASK_WFN_EXAMPLES_PATH"] : "/usr/share/banetask/wfn_examples");
+    
+    std::string externalScriptsPath = EnvUtils::get("BANETASK_EXTERNAL_SCRIPTS_PATH", 
+                                     config.count("BANETASK_EXTERNAL_SCRIPTS_PATH") ? config["BANETASK_EXTERNAL_SCRIPTS_PATH"] : "/usr/bin");
+    
+    std::string taskPath = EnvUtils::get("BANETASK_TASK_PATH", 
+                           config.count("BANETASK_TASK_PATH") ? config["BANETASK_TASK_PATH"] : ".");
+    
+    std::string logPath = EnvUtils::get("BANETASK_LOG_PATH", 
+                          config.count("BANETASK_LOG_PATH") ? config["BANETASK_LOG_PATH"] : taskPath);
+    
+    std::string templatePath = EnvUtils::get("BANETASK_TEMPLATE_PATH", 
+                              config.count("BANETASK_TEMPLATE_PATH") ? config["BANETASK_TEMPLATE_PATH"] : "./conf/bt_templates");
+    logger.display("╔═╗    ╔╗  ╔═╗  ╦╔═══╗╔══╦══╗╔═══╗╔═══╗╦ ╔══", Logger::ConsoleColor::CYAN);
+    logger.display("║ ║   ╔╝╚╗ ║ ║  ║║       ║   ║   ║║    ║ ║  ", Logger::ConsoleColor::CYAN);
+    logger.display("╠═╩═╗╔╩══╩╗║ ╚╗ ║║══╣    ║   ╠═══╣╚═══╗╠═╩═╗", Logger::ConsoleColor::CYAN);
+    logger.display("║   ║║    ║║  ║ ║║       ║   ║   ║    ║║   ║", Logger::ConsoleColor::CYAN);
+    logger.display("╚═══╝╩    ╩╩  ╚═╝╚═══╝   ╩   ╩   ╩╚═══╝╩   ╩", Logger::ConsoleColor::CYAN);
+    logger.display("banetask v1.0.0: QM Task Control System", Logger::ConsoleColor::GREEN);
+    logger.display("Author: Bane Dysta", Logger::ConsoleColor::GREEN);
+    logger.display("Feedback: https://gitee.com/bane-dysta/banetask", Logger::ConsoleColor::GREEN);
+    logger.display("If you would like to cite banetask, you can use:", Logger::ConsoleColor::GREEN);
+    logger.display("Chiyuan Wei, banetask, Version 1.0.0, https://gitee.com/bane-dysta/banetask (accessed on 日 月 年)", Logger::ConsoleColor::GREEN);
+    logger.display("");
+    logger.display("Usage: " + programName + " [options] [task file path]");
+    logger.display("options:");
+    logger.display("  -h, --help       show this help information");
+    logger.display("  -v, --version    show version information");
+    logger.display("  -l, --log        specify log file path");
+    logger.display("  -d, --debug      enable debug log");
+    logger.display("If no task file path is specified, the program will search for .bt files in the task search path and its subdirectories.");
+    logger.display("");
+    logger.display("search path: current directory > banetask directory > ~/.banetask > /etc/banetask");
+    if (!configFilePath.empty()) {
+        logger.display("  using configuration file: " + configFilePath);
+    } else {
+        logger.display("  configuration file: not found");
+    }
+    logger.display("");
+    logger.display("environment variables (priority: environment variable > configuration file > default value):");
+    logger.display("  $VARIABLES                      explain                   current value", Logger::ConsoleColor::GREEN);
+    logger.display("  BANETASK_SCRIPTS_PATH           command script path       " + scriptsPath + "");
+    logger.display("  BANETASK_WFN_EXAMPLES_PATH      Multiwfn example path     " + wfnExamplesPath + "");
+    logger.display("  BANETASK_EXTERNAL_SCRIPTS_PATH  external program path     " + externalScriptsPath + "");
+    logger.display("  BANETASK_TASK_PATH              default task search path  " + taskPath + "");
+    logger.display("  BANETASK_LOG_PATH               log output path           " + logPath + "");
+    logger.display("  BANETASK_TEMPLATE_PATH          .bt file template path    " + templatePath + "");
+    logger.display("");
+
+}
+
+void printVersion() {
+    auto& logger = Logger::getInstance();
+    logger.display("██████╗  █████╗ ███╗   ██╗███████╗████████╗ █████╗ ███████╗██╗  ██╗");
+    logger.display("██╔══██╗██╔══██╗████╗  ██║██╔════╝╚══██╔══╝██╔══██╗██╔════╝██║ ██╔╝");
+    logger.display("██████╔╝███████║██╔██╗ ██║█████╗     ██║   ███████║███████╗█████╔╝ ");
+    logger.display("██╔══██╗██╔══██║██║╚██╗██║██╔══╝     ██║   ██╔══██║╚════██║██╔═██╗ ");
+    logger.display("██████╔╝██║  ██║██║ ╚████║███████╗   ██║   ██║  ██║███████║██║  ██╗");
+    logger.display("╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═══╝╚══════╝   ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝");
+    logger.display("Banetask v1.0.0: QM Task Control System");
+    logger.display("Author: Bane Dysta");
+    logger.display("Feedback: https://gitee.com/bane-dysta/banetask");
+    logger.display("If you would like to cite banetask, you can use:");
+    logger.display("Chiyuan Wei, banetask, Version 1.0.0, https://gitee.com/bane-dysta/banetask (accessed on 日 月 年)");
+}
+
+// 查找所有任务文件
+std::vector<std::string> findTaskFiles(const std::string& searchDir) {
+    std::vector<std::string> taskFiles;
+    auto& logger = Logger::getInstance();
+    
+    try {
+        // 使用PathUtils递归搜索.bt文件
+        PathUtils::findFiles(searchDir, ".bt", taskFiles, true);
+    } catch (const std::exception& e) {
+        logger.displayError("Bane encountered an error when searching for task files: " + std::string(e.what()));
+    }
+    
+    return taskFiles;
+}
+
+// 查找与任务文件相关的几何输入文件
+std::string findInputFile(const std::string& taskDir, const std::string& taskBaseName) {
+    std::vector<std::string> possibleExts = {".xyz", ".gjf", ".com", ".log"};
+    auto& logger = Logger::getInstance();
+    
+    logger.debug("查找输入文件：目录=" + taskDir + ", 文件名基础=" + taskBaseName);
+    logger.debug("当前工作目录: " + PathUtils::getCurrentDirectory());
+    
+    // 检查目录是否存在
+    if (!PathUtils::directoryExists(taskDir)) {
+        logger.warning("Bane could not find task directory " + taskDir + ".");
+    }
+    
+    // 尝试查找带各种扩展名的文件
+    for (const auto& ext : possibleExts) {
+        std::string fileName = taskBaseName + ext;
+        std::string potentialFile = PathUtils::joinPath(taskDir, fileName);
+        logger.debug("尝试查找文件: " + potentialFile);
+        
+        bool exists = PathUtils::fileExists(potentialFile);
+        if (exists) {
+            logger.debug("找到匹配文件: " + potentialFile);
+            return potentialFile;
+        } else {
+            logger.debug("文件不存在: " + potentialFile);
+        }
+    }
+    
+    // 如果没有在任务目录中找到，尝试在当前目录中查找
+    logger.debug("在任务目录中未找到匹配文件，尝试当前目录...");
+    std::string currentDir = PathUtils::getCurrentDirectory();
+    
+    // 列出当前目录内容
+    std::vector<std::string> currentDirFiles = PathUtils::listFiles(currentDir);
+    logger.debug("当前目录 '" + currentDir + "' 内容:");
+    for (const auto& file : currentDirFiles) {
+        logger.debug(" - " + file);
+    }
+    
+    for (const auto& ext : possibleExts) {
+        std::string fileName = taskBaseName + ext;
+        std::string potentialFile = PathUtils::joinPath(currentDir, fileName);
+        logger.debug("尝试查找文件: " + fileName + " (完整路径: " + potentialFile + ")");
+        
+        bool exists = PathUtils::fileExists(potentialFile);
+        if (exists) {
+            logger.debug("找到匹配文件: " + potentialFile);
+            return potentialFile;
+        } else {
+            logger.debug("文件不存在: " + potentialFile);
+        }
+    }
+    
+    // 尝试从任务名称解析可能的文件名
+    // 例如："opt_b3lyp_methane" 尝试查找 "methane.gjf"
+    std::vector<std::string> nameParts = StringUtils::split(taskBaseName, '_');
+    if (nameParts.size() > 1) {
+        std::string possibleBaseName = nameParts.back();
+        logger.debug("从任务名提取的可能文件名: " + possibleBaseName);
+        
+        for (const auto& ext : possibleExts) {
+            // 检查任务目录
+            std::string fileName = possibleBaseName + ext;
+            std::string potentialFile = PathUtils::joinPath(taskDir, fileName);
+            logger.debug("尝试查找可能的文件: " + potentialFile);
+            
+            bool exists = PathUtils::fileExists(potentialFile);
+            if (exists) {
+                logger.debug("找到匹配文件: " + potentialFile);
+                return potentialFile;
+            }
+            
+            // 检查当前目录
+            potentialFile = PathUtils::joinPath(currentDir, fileName);
+            logger.debug("尝试查找可能的文件: " + fileName + " (完整路径: " + potentialFile + ")");
+            
+            exists = PathUtils::fileExists(potentialFile);
+            if (exists) {
+                logger.debug("找到匹配文件: " + potentialFile);
+                return potentialFile;
+            }
+        }
+    }
+    
+    logger.debug("未找到任何匹配的输入文件");
+    return ""; // 如果没有找到匹配的文件，返回空字符串
+}
+
+// 更新任务文件中的任务标题为带引号格式（表示已处理）
+void updateTaskTitleWithQuotes(const std::string& taskFilePath, const std::string& taskName) {
+    std::string content;
+    auto& logger = Logger::getInstance();
+    
+    if (!PathUtils::readFileToString(taskFilePath, content)) {
+        logger.error("无法读取任务文件: " + taskFilePath);
+        return;
+    }
+    
+    // 使用正则表达式查找并替换任务标题行
+    std::string oldTitle = "$" + taskName;
+    std::string newTitle = "$\"" + taskName + "\"";
+    
+    // 简单替换（对于更复杂的情况应使用正则表达式）
+    content = StringUtils::replace(content, oldTitle + "\n", newTitle + "\n");
+    
+    if (!PathUtils::writeStringToFile(taskFilePath, content)) {
+        logger.error("无法写入更新后的任务文件: " + taskFilePath);
+    }
+}
+
+// 检查依赖任务是否完成
+bool checkDependencyComplete(const std::string& taskDir, 
+                             const TaskInfo& task, 
+                             const std::string& originalFileName,
+                             const std::map<std::string, std::string>& config,
+                             std::string& infoMessage) {
+    auto& logger = Logger::getInstance();
+    
+    logger.debug("检查任务 '" + task.blockName + "' 的依赖");
+    logger.debug("task.source: '" + task.source + "'");
+    logger.debug("task.dependencies.size(): " + std::to_string(task.dependencies.size()));
+    
+    for (size_t i = 0; i < task.dependencies.size(); ++i) {
+        logger.debug("dependency[" + std::to_string(i) + "]: '" + task.dependencies[i] + "'");
+    }
+    
+    if (task.source.empty() || task.source == "origin") {
+        logger.debug("没有依赖或使用原始输入，返回 true");
+        return true; // 没有依赖或使用原始输入
+    }
+    
+    if (task.source == "restart") {
+        logger.debug("restart任务，返回 true");
+        return true; // restart检查由各任务自行处理
+    }
+    
+    if (task.source.find("xyz=") == 0) {
+        logger.debug("xyz=格式任务，返回 true");
+        return true; // xyz=格式不需要依赖检查
+    }
+    
+    // 读取IF_WAIT_FREQ配置，决定检查方式
+    bool checkLastLineOnly = true; // 默认只检查最后一行
+    std::string ifWaitFreq = EnvUtils::get("IF_WAIT_FREQ", 
+                            config.count("IF_WAIT_FREQ") ? config.at("IF_WAIT_FREQ") : "");
+    
+    if (!ifWaitFreq.empty()) {
+        checkLastLineOnly = true;  // 如果设置了IF_WAIT_FREQ，只检查最后一行
+        logger.debug("IF_WAIT_FREQ已设置为: '" + ifWaitFreq + "'，只检查最后一行");
+    } else {
+        checkLastLineOnly = false; // 如果未设置，检查整个文件
+        logger.debug("IF_WAIT_FREQ未设置，检查整个文件");
+    }
+    
+    // 检查所有依赖任务是否完成
+    for (const auto& taskName : task.dependencies) {
+        logger.debug("检查依赖任务: '" + taskName + "'");
+        
+        std::string sourceDir = PathUtils::joinPath(taskDir, taskName);
+        std::string prevTaskLog = PathUtils::joinPath(sourceDir, 
+            taskName + "_" + originalFileName + ".log");
+        
+        logger.debug("预期日志文件路径: " + prevTaskLog);
+        
+        if (!PathUtils::fileExists(prevTaskLog)) {
+            infoMessage = "依赖任务 '" + taskName + "' 的日志文件不存在: " + prevTaskLog;
+            logger.debug(infoMessage);
+            return false;
+        }
+        
+        // 使用TaskUtils统一检查Normal termination
+        bool foundTermination = TaskUtils::checkNormalTermination(prevTaskLog, checkLastLineOnly);
+        
+        if (checkLastLineOnly) {
+            logger.debug("检查最后一行是否包含Normal termination");
+        } else {
+            logger.debug("检查整个文件是否包含Normal termination");
+        }
+        
+        if (!foundTermination) {
+            infoMessage = "依赖任务 '" + taskName + "' 未正常完成计算";
+            logger.debug(infoMessage);
+            return false;
+        }
+        
+        logger.debug("依赖任务 '" + taskName + "' 检查通过");
+    }
+    
+    logger.debug("所有依赖任务检查完成，返回 true");
+    return true;
+}
+
+// 处理单个任务
+void processTask(TaskInfo& task, 
+                 TaskFileData& taskFileData,
+                 const std::string& taskDir, 
+                 const std::string& inputFile, 
+                 const std::string& originalFileName,
+                 CommandProcessor& cmdProcessor,
+                 const std::map<std::string, std::string>& config) {
+    
+    std::string taskOutputDir = PathUtils::joinPath(taskDir, task.blockName);
+    auto& logger = Logger::getInstance();
+    
+    // 如果任务已经处理过（带引号），跳过
+    if (task.quoted) {
+        logger.info("任务 " + task.blockName + " 已处理（标记为引号），跳过。");
+        return;
+    }
+    
+    // 如果是ORCA任务
+    if (task.isOrcaTask()) {
+        logger.info("处理ORCA任务: " + task.blockName);
+        
+        // 检查依赖任务（如果有source但不是origin）
+        std::string infoMessage;
+        if (!checkDependencyComplete(taskDir, task, originalFileName, config, infoMessage)) {
+            logger.info(infoMessage);
+            return;
+        }
+        
+        // 如果不需要生成输入文件，只需处理命令
+        if (!task.needsInput()) {
+            logger.info("ORCA任务 " + task.blockName + " 不需要生成输入文件。");
+            
+            // 只处理命令
+            if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+                logger.info("处理ORCA任务 " + task.blockName + " 的命令...");
+                cmdProcessor.parseAndWriteCommands(
+                    task.preProcessCommands,
+                    task.processCommands,
+                    taskOutputDir,
+                    task.blockName,
+                    PathUtils::getBasename(taskDir),
+                    originalFileName,
+                    !task.archiveProperties.empty() || !task.strucId.empty()
+                );
+            }
+            
+            // 更新任务标题为带引号（表示已处理）
+            updateTaskTitleWithQuotes(taskFileData.filePath, task.blockName);
+            
+            // 添加归档处理逻辑
+            if (!task.archiveProperties.empty() || !task.strucId.empty()) {
+                logger.info("为任务 " + task.blockName + " 准备归档传递文件...");
+                
+                // 创建Archive对象
+                Archive archive(task, taskFileData);
+                
+                // 生成归档JSON文件
+                if (archive.execute(taskOutputDir, originalFileName)) {
+                    logger.info("任务 " + task.blockName + " 的归档传递文件已准备就绪，将在计算完成后由banejs处理。");
+                } else {
+                    logger.warning("Bane could not prepare archive file for task " + task.blockName + ".");
+                }
+            }
+            
+            return;
+        }
+        
+        // 获取几何数据
+        GeometryData geomData = GeometryProcessor::getGeometryData(task, taskDir, originalFileName, inputFile);
+        
+        // 检查几何数据是否有效
+        if (!geomData.valid) {
+            logger.warning("Bane could not get geometry data for task " + task.blockName + "for now.");
+            return;
+        }
+        
+        // 生成ORCA输入文件
+        logger.info("为ORCA任务 " + task.blockName + " 生成输入文件...");
+        
+        // 获取ORCA模板路径，优先使用环境变量，然后使用配置文件，最后使用默认值
+        std::string orcaTemplatesPath = EnvUtils::get("BANETASK_ORCA_TEMPLATES_PATH", 
+                                        config.count("BANETASK_ORCA_TEMPLATES_PATH") ? 
+                                        EnvUtils::expandVariables(config.at("BANETASK_ORCA_TEMPLATES_PATH")) : 
+                                        "/usr/share/banetask/orca_templates");
+        
+        bool success = OrcaInputGenerator::createInput(
+            task,
+            geomData,
+            taskOutputDir,
+            originalFileName,
+            orcaTemplatesPath
+        );
+        
+        if (!success) {
+            logger.error("为ORCA任务 " + task.blockName + " 生成输入文件失败。");
+            return;
+        }
+        
+        // 处理命令
+        if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+            logger.info("处理ORCA任务 " + task.blockName + " 的命令...");
+            cmdProcessor.parseAndWriteCommands(
+                task.preProcessCommands,
+                task.processCommands,
+                taskOutputDir,
+                task.blockName,
+                PathUtils::getBasename(taskDir),
+                originalFileName,
+                !task.archiveProperties.empty() || !task.strucId.empty()
+            );
+        }
+        
+        // 更新任务标题为带引号（表示已处理）
+        updateTaskTitleWithQuotes(taskFileData.filePath, task.blockName);
+        
+        // 添加归档处理逻辑
+        if (!task.archiveProperties.empty() || !task.strucId.empty()) {
+            logger.info("为任务 " + task.blockName + " 准备归档数据文件...");
+            
+            // 创建Archive对象
+            Archive archive(task, taskFileData);
+            
+            // 生成归档JSON文件
+            if (archive.execute(taskOutputDir, originalFileName)) {
+                logger.info("任务 " + task.blockName + " 的归档数据文件已准备就绪，将在计算完成后由banejs处理。");
+            } else {
+                logger.warning("Bane could not prepare archive data file for task " + task.blockName + ".");
+            }
+        }
+        
+        logger.info("ORCA任务 " + task.blockName + " 处理完成。");
+        logger.display("Bane: Task " + task.blockName + " done.");
+        return;
+    }
+    
+    // 如果是Other任务
+    if (task.isOtherTask()) {
+        logger.info("处理其他程序任务: " + task.blockName);
+        
+        // 检查依赖任务（如果有source但不是origin）
+        std::string infoMessage;
+        if (!checkDependencyComplete(taskDir, task, originalFileName, config, infoMessage)) {
+            logger.info(infoMessage);
+            return;
+        }
+        
+        // 如果不需要生成输入文件，只需处理命令
+        if (!task.needsInput()) {
+            logger.info("其他程序任务 " + task.blockName + " 不需要生成输入文件。");
+            
+            // 只处理命令
+            if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+                logger.info("处理其他程序任务 " + task.blockName + " 的命令...");
+                cmdProcessor.parseAndWriteCommands(
+                    task.preProcessCommands,
+                    task.processCommands,
+                    taskOutputDir,
+                    task.blockName,
+                    PathUtils::getBasename(taskDir),
+                    originalFileName,
+                    !task.archiveProperties.empty() || !task.strucId.empty()
+                );
+            }
+            
+            // 更新任务标题为带引号（表示已处理）
+            updateTaskTitleWithQuotes(taskFileData.filePath, task.blockName);
+            
+            // 添加归档处理逻辑
+            if (!task.archiveProperties.empty() || !task.strucId.empty()) {
+                logger.info("为任务 " + task.blockName + " 准备归档传递文件...");
+                
+                // 创建Archive对象
+                Archive archive(task, taskFileData);
+                
+                // 生成归档JSON文件
+                if (archive.execute(taskOutputDir, originalFileName)) {
+                    logger.info("任务 " + task.blockName + " 的归档传递文件已准备就绪，将在计算完成后由banejs处理。");
+                } else {
+                    logger.warning("Bane could not prepare archive file for task " + task.blockName + ".");
+                }
+            }
+            
+            return;
+        }
+        
+        // 获取几何数据
+        GeometryData geomData = GeometryProcessor::getGeometryData(task, taskDir, originalFileName, inputFile);
+        
+        // 检查几何数据是否有效
+        if (!geomData.valid) {
+            logger.warning("Bane could not get geometry data for task " + task.blockName + "for now.");
+            return;
+        }
+        
+        // 生成其他程序输入文件
+        logger.info("为其他程序任务 " + task.blockName + " 生成输入文件...");
+        
+        // 获取其他程序模板路径，优先使用环境变量，然后使用配置文件，最后使用默认值
+        std::string otherTemplatesPath = EnvUtils::get("BANETASK_OTHER_TEMPLATES_PATH", 
+                                        config.count("BANETASK_OTHER_TEMPLATES_PATH") ? 
+                                        EnvUtils::expandVariables(config.at("BANETASK_OTHER_TEMPLATES_PATH")) : 
+                                        "/usr/share/banetask/other_templates");
+        
+        bool success = OtherInputGenerator::createInput(
+            task,
+            geomData,
+            taskOutputDir,
+            originalFileName,
+            otherTemplatesPath,
+            taskFileData.defines  // 传递define变量映射
+        );
+        
+        if (!success) {
+            logger.error("为其他程序任务 " + task.blockName + " 生成输入文件失败。");
+            return;
+        }
+        
+        // 处理命令
+        if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+            logger.info("处理其他程序任务 " + task.blockName + " 的命令...");
+            cmdProcessor.parseAndWriteCommands(
+                task.preProcessCommands,
+                task.processCommands,
+                taskOutputDir,
+                task.blockName,
+                PathUtils::getBasename(taskDir),
+                originalFileName,
+                !task.archiveProperties.empty() || !task.strucId.empty()
+            );
+        }
+        
+        // 更新任务标题为带引号（表示已处理）
+        updateTaskTitleWithQuotes(taskFileData.filePath, task.blockName);
+        
+        // 添加归档处理逻辑
+        if (!task.archiveProperties.empty() || !task.strucId.empty()) {
+            logger.info("为任务 " + task.blockName + " 准备归档数据文件...");
+            
+            // 创建Archive对象
+            Archive archive(task, taskFileData);
+            
+            // 生成归档JSON文件
+            if (archive.execute(taskOutputDir, originalFileName)) {
+                logger.info("任务 " + task.blockName + " 的归档数据文件已准备就绪，将在计算完成后由banejs处理。");
+            } else {
+                logger.warning("Bane could not prepare archive data file for task " + task.blockName + ".");
+            }
+        }
+        
+        logger.display("Bane: Task " + task.blockName + " done.");
+        return;
+    }
+    
+    // 检查依赖任务（如果有source但不是origin）
+    std::string infoMessage;
+    if (!checkDependencyComplete(taskDir, task, originalFileName, config, infoMessage)) {
+        logger.info(infoMessage);
+        return;
+    }
+    
+    // 如果不需要生成输入文件，只需处理命令
+    if (!task.needsInput()) {
+        logger.info("任务 " + task.blockName + " 不需要生成输入文件。");
+        
+        // 但仍然需要检查依赖（如果有的话）
+        std::string infoMessage;
+        if (!checkDependencyComplete(taskDir, task, originalFileName, config, infoMessage)) {
+            logger.info(infoMessage);
+            return;
+        }
+        
+        // 只处理命令
+        if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+            logger.info("处理任务 " + task.blockName + " 的命令...");
+            cmdProcessor.parseAndWriteCommands(
+                task.preProcessCommands,
+                task.processCommands,
+                taskOutputDir,
+                task.blockName,
+                PathUtils::getBasename(taskDir),
+                originalFileName,
+                !task.archiveProperties.empty() || !task.strucId.empty()
+            );
+        }
+        
+        // 更新任务标题为带引号（表示已处理）
+        updateTaskTitleWithQuotes(taskFileData.filePath, task.blockName);
+        
+        // 添加归档处理逻辑
+        if (!task.archiveProperties.empty() || !task.strucId.empty()) {
+            logger.info("为任务 " + task.blockName + " 准备归档数据文件...");
+            
+            // 创建Archive对象
+            Archive archive(task, taskFileData);
+            
+            // 生成归档JSON文件
+            if (archive.execute(taskOutputDir, originalFileName)) {
+                logger.info("任务 " + task.blockName + " 的归档数据文件已准备就绪，将在计算完成后由banejs处理。");
+            } else {
+                logger.warning("Bane could not prepare archive data file for task " + task.blockName + ".");
+            }
+        }
+        
+        return;
+    }
+    
+    // 获取几何数据
+    GeometryData geomData = GeometryProcessor::getGeometryData(task, taskDir, originalFileName, inputFile);
+    
+    // 检查几何数据是否有效
+    if (!geomData.valid) {
+        logger.warning("Bane could not get geometry data for task " + task.blockName + "for now."); // 将ERROR改为WARNING，因为这可能是依赖问题
+        return;
+    }
+    
+    // 生成高斯输入文件
+    logger.info("为任务 " + task.blockName + " 生成高斯输入文件...");
+    
+    // 准备guess相关信息
+    std::string guessTaskName = "";
+    bool shouldUseGuess = task.useGuess && 
+                         !task.source.empty() && 
+                         task.source != "origin" && 
+                         task.source != "restart";
+    
+    logger.debug("task.useGuess: " + std::string(task.useGuess ? "true" : "false"));
+    logger.debug("task.source: '" + task.source + "'");
+    logger.debug("shouldUseGuess: " + std::string(shouldUseGuess ? "true" : "false"));
+    
+    if (shouldUseGuess) {
+        guessTaskName = task.source;
+        logger.info("使用波函数初猜，来源任务: " + guessTaskName);
+    }
+    
+    bool success = GaussianInputGenerator::createGjf(
+        task,
+        geomData,
+        taskOutputDir,
+        originalFileName,
+        shouldUseGuess,
+        guessTaskName
+    );
+    
+    if (!success) {
+        logger.error("为任务 " + task.blockName + " 生成输入文件失败。"); // 保持ERROR级别，因为如果有几何数据但生成失败是真正的错误
+        return;
+    }
+    
+    // 处理命令
+    if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+        logger.info("处理任务 " + task.blockName + " 的命令...");
+        cmdProcessor.parseAndWriteCommands(
+            task.preProcessCommands,
+            task.processCommands,
+            taskOutputDir,
+            task.blockName,
+            PathUtils::getBasename(taskDir),
+            originalFileName,
+            !task.archiveProperties.empty() || !task.strucId.empty()
+        );
+    }
+    
+    // 更新任务标题为带引号（表示已处理）
+    updateTaskTitleWithQuotes(taskFileData.filePath, task.blockName);
+    
+    // 添加归档处理逻辑
+    if (!task.archiveProperties.empty() || !task.strucId.empty()) {
+        logger.info("为任务 " + task.blockName + " 准备归档数据文件...");
+        
+        // 创建Archive对象
+        Archive archive(task, taskFileData);
+        
+        // 生成归档JSON文件
+        if (archive.execute(taskOutputDir, originalFileName)) {
+            logger.info("任务 " + task.blockName + " 的归档数据文件已准备就绪，将在计算完成后由banejs处理。");
+        } else {
+            logger.warning("Bane could not prepare archive data file for task " + task.blockName + ".");
+        }
+    }
+    
+    logger.skip("任务 " + task.blockName + " 处理完成。");
+    logger.display("Bane: Task " + task.blockName + " done.");
+}
+
+// 处理单个任务文件夹
+void processTaskFolder(const std::string& taskFilePath, 
+                       CommandProcessor& cmdProcessor) {
+    auto& logger = Logger::getInstance();
+    logger.info("开始处理任务文件: " + taskFilePath);
+    
+    // 读取配置文件
+    std::map<std::string, std::string> config = ConfigUtils::readConfigFile("banetask.conf");
+    
+    std::string taskDir = PathUtils::getDirname(taskFilePath);
+    std::string taskFileName = PathUtils::getBasename(taskFilePath);
+    // 正确删除扩展名：getExtension返回带点的扩展名(例如".bt")
+    std::string taskExt = PathUtils::getExtension(taskFileName);
+    std::string taskBaseName = StringUtils::replace(taskFileName, taskExt, "");
+    
+    logger.debug("任务目录: " + taskDir);
+    logger.debug("任务文件名: " + taskFileName);
+    logger.debug("任务文件扩展名: " + taskExt);
+    logger.debug("任务基本名称(无扩展名): " + taskBaseName);
+    logger.debug("当前工作目录: " + PathUtils::getCurrentDirectory());
+    
+    // 解析任务文件
+    TaskParser parser;
+    TaskFileData taskFileData;
+    
+    try {
+        taskFileData = parser.parseFile(taskFilePath);
+        logger.debug("成功解析任务文件，包含 " + std::to_string(taskFileData.tasks.size()) + " 个任务");
+    } catch (const std::exception& e) {
+        logger.error("解析任务文件失败: " + std::string(e.what()));
+        return;
+    }
+    
+    // 查找输入文件
+    std::string inputFile = findInputFile(taskDir, taskBaseName);
+    if (inputFile.empty()) {
+        logger.info("找不到匹配的输入文件 (.com, .gjf, .xyz, .log)，跳过任务文件: " + taskFilePath);
+        logger.debug("查找的任务基本名称: " + taskBaseName);
+        logger.debug("在目录中查找: " + taskDir);
+        
+        // 列出目录中的所有文件进行调试
+        std::vector<std::string> dirFiles = PathUtils::listFiles(taskDir);
+        logger.debug("目录 '" + taskDir + "' 中的文件:");
+        for (const auto& file : dirFiles) {
+            logger.debug(" - " + file);
+        }
+        
+        return;
+    }
+    
+    logger.debug("找到输入文件: " + inputFile);
+    
+    // 获取原始文件名（不含路径和扩展名）
+    std::string originalFileName = PathUtils::getBasename(inputFile);
+    std::string originalFileExt = PathUtils::getExtension(originalFileName);
+    originalFileName = StringUtils::replace(originalFileName, originalFileExt, "");
+    logger.debug("原始文件名(无扩展名): " + originalFileName);
+    
+    // 处理每个任务
+    for (auto& task : taskFileData.tasks) {
+        processTask(task, taskFileData, taskDir, inputFile, originalFileName, cmdProcessor, config);
+    }
+    
+    logger.info("任务文件处理完成: " + taskFilePath);
+    // logger.display("任务文件处理完成: " + taskFilePath, Logger::ConsoleColor::GREEN);
+}
+
+// 主程序
+int main(int argc, char* argv[]) {
+    // 解析命令行参数
+    // 读取配置文件
+    std::map<std::string, std::string> config = ConfigUtils::readConfigFile("banetask.conf");
+    auto& logger = Logger::getInstance();
+    std::string searchPath = EnvUtils::get("BANETASK_TASK_PATH", 
+                            config.count("BANETASK_TASK_PATH") ? config["BANETASK_TASK_PATH"] : ".");
+
+    // 获取日志路径
+    std::string logPath = EnvUtils::get("BANETASK_LOG_PATH", 
+                         config.count("BANETASK_LOG_PATH") ? config["BANETASK_LOG_PATH"] : searchPath);
+    std::string logFileName = "banetask.log";
+    std::string logFilePath = PathUtils::joinPath(logPath, logFileName);
+    bool debugMode = false;
+    
+    for (int i = 1; i < argc; i++) {
+        std::string arg = argv[i];
+        
+        if (arg == "-h" || arg == "--help") {
+            printUsage(argv[0]);
+            return 0;
+        } else if (arg == "-v" || arg == "--version") {
+            printVersion();
+            return 0;
+        } else if (arg == "-l" || arg == "--log") {
+            if (i + 1 < argc) {
+                logFilePath = argv[++i];  // 用户指定的日志路径优先级最高
+            } else {
+                logger.displayError("Bane needs a parameter for -l/--log.");
+                return 1;
+            }
+        } else if (arg == "-d" || arg == "--debug") {
+            debugMode = true;
+        } else if (arg[0] != '-') {
+            // 假定是路径
+            searchPath = arg;
+            
+            // 检查路径是否存在
+            if (!PathUtils::directoryExists(searchPath) && !PathUtils::fileExists(searchPath)) {
+                logger.displayError("Bane could not reach " + searchPath);
+                return 1;
+            }
+        } else {
+            logger.displayError("Bane does not know what " + arg + " means.");
+            printUsage(argv[0]);
+            return 1;
+        }
+    }
+    
+    // 初始化日志系统
+    Logger::LogLevel fileLogLevel = debugMode ? Logger::LogLevel::DEBUG : Logger::LogLevel::INFO;
+    Logger::LogLevel consoleLogLevel = Logger::LogLevel::WARNING;
+    logger.init(logFilePath, fileLogLevel, consoleLogLevel);
+    logger.info("BaneTask 启动");
+    
+    // 获取环境变量或使用默认值
+    std::string scriptsPath = EnvUtils::get("BANETASK_SCRIPTS_PATH", 
+                             config.count("BANETASK_SCRIPTS_PATH") ? config["BANETASK_SCRIPTS_PATH"] : "/usr/share/banetask/scripts");
+    std::string wfnExamplesPath = EnvUtils::get("BANETASK_WFN_EXAMPLES_PATH", 
+                                 config.count("BANETASK_WFN_EXAMPLES_PATH") ? config["BANETASK_WFN_EXAMPLES_PATH"] : "/usr/share/banetask/wfn_examples");
+    std::string externalScriptsPath = EnvUtils::get("BANETASK_EXTERNAL_SCRIPTS_PATH", 
+                                     config.count("BANETASK_EXTERNAL_SCRIPTS_PATH") ? config["BANETASK_EXTERNAL_SCRIPTS_PATH"] : "/usr/bin");
+    
+    // 获取模板目录配置
+    std::string templatePath = EnvUtils::get("BANETASK_TEMPLATE_PATH", 
+                              config.count("BANETASK_TEMPLATE_PATH") ? config["BANETASK_TEMPLATE_PATH"] : "./conf/bt_templates");
+    
+    // 创建命令处理器
+    CommandProcessor cmdProcessor(scriptsPath, wfnExamplesPath, externalScriptsPath);
+    
+    std::vector<std::string> taskFiles;
+    
+    // 检查是否是直接指定的任务文件
+    if (PathUtils::fileExists(searchPath) && PathUtils::getExtension(searchPath) == ".bt") {
+        taskFiles.push_back(searchPath);
+    } else {
+        // 搜索任务文件
+        logger.info("在 " + searchPath + " 搜索任务文件...");
+        logger.display("Bane is now searching for task in " + searchPath + "...");
+        taskFiles = findTaskFiles(searchPath);
+    }
+    
+    if (taskFiles.empty()) {
+        logger.warning("No task files found.");
+        logger.display("Yippee! Bane is going to slack off.", Logger::ConsoleColor::GREEN);
+    } else {
+        logger.info("找到 " + std::to_string(taskFiles.size()) + " 个任务文件。");
+        logger.display("Bane has found " + std::to_string(taskFiles.size()) + " task files.", Logger::ConsoleColor::GREEN);
+        
+        // 处理每个任务文件
+        for (const auto& taskFile : taskFiles) {
+            processTaskFolder(taskFile, cmdProcessor);
+        }
+    }
+    
+    // 关闭日志
+    logger.info("BaneTask 结束");
+    logger.close();
+    Logger::reset();
+    
+    return 0;
+} 

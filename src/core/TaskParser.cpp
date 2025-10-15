@@ -1,0 +1,507 @@
+#include "core/TaskParser.h"
+#include "utils/StringUtils.h"
+#include "utils/PathUtils.h"
+#include "Logger.h"
+#include <fstream>
+#include <sstream>
+#include <iostream>
+#include <algorithm>
+#include <regex>
+#include <stdexcept>
+
+// TaskFileData 方法实现
+TaskInfo* TaskFileData::getTaskByName(const std::string& name) {
+    for (auto& task : tasks) {
+        if (task.blockName == name) {
+            return &task;
+        }
+    }
+    return nullptr;
+}
+
+bool TaskFileData::isValidTask(const TaskInfo& task) const {
+    // 检查任务是否有必要的字段，如源和关键词
+    return !task.blockName.empty();
+}
+
+GeometryData TaskFileData::getGeometryDataForTask(const std::string& taskName, const std::string& baseDir) {
+    // 检查缓存
+    auto cacheIt = geometryCache.find(taskName);
+    if (cacheIt != geometryCache.end()) {
+        return cacheIt->second;
+    }
+
+    // 任务不在缓存中，获取任务信息
+    TaskInfo* task = getTaskByName(taskName);
+    if (!task) {
+        Logger::getInstance().error("Error: Task '" + taskName + "' not found for geometry extraction.");
+        return GeometryData(); // 返回无效数据
+    }
+
+    std::string geomFilePath;
+    std::string source = task->source; // *** 使用 TaskInfo 中的 source ***
+
+    // 当前只处理 source 是文件名的情况
+    if (!source.empty() && source != "origin") {
+        // 假设 source 是相对于 baseDir 的文件名
+        geomFilePath = PathUtils::joinPath(baseDir, source);
+        if (!PathUtils::fileExists(geomFilePath)) {
+            Logger::getInstance().warning("Error: Source file '" + source + "' specified in task '" + taskName + "' not found at path: " + geomFilePath);
+        }
+    } else {
+        // source 为空或其他未处理情况
+        Logger::getInstance().error("Error: Invalid or empty source specified for task '" + taskName + "'.");
+        return GeometryData();
+    }
+
+
+    // 调用 GeometryProcessor 解析文件
+    GeometryData geomData = GeometryProcessor::extractGeometryData(geomFilePath);
+
+    // 缓存结果
+    geometryCache[taskName] = geomData;
+    return geomData;
+}
+
+// TaskParser 方法实现
+TaskParser::TaskParser() {
+}
+
+TaskParser::~TaskParser() {
+}
+
+TaskFileData TaskParser::parseFile(const std::string& filePath) {
+    std::ifstream file(filePath);
+    if (!file.is_open()) {
+        throw std::runtime_error("无法打开文件: " + filePath);
+    }
+    
+    std::stringstream buffer;
+    buffer << file.rdbuf();
+    file.close();
+    
+    TaskFileData data = parseContent(buffer.str(), filePath);
+    data.filePath = filePath;
+    return data;
+}
+
+TaskFileData TaskParser::parseContent(const std::string& content, const std::string& filePath) {
+    TaskFileData data;
+    data.filePath = filePath;
+    
+    // 将内容拆分为行
+    std::vector<std::string> lines;
+    std::stringstream ss(content);
+    std::string line;
+    
+    while (std::getline(ss, line)) {
+        lines.push_back(line);
+    }
+    
+    // 处理文件
+    size_t currentLine = 0;
+    
+    // 解析YAML头部
+    data.metadata = parseHeader(lines, currentLine, currentLine);
+    
+    // 解析define部分（如果有）
+    size_t nextLine = currentLine;
+    for (; nextLine < lines.size(); ++nextLine) {
+        std::string processedLine = processLine(lines[nextLine]);
+        if (processedLine.find("define:") == 0) {
+            data.defines = parseDefines(lines, nextLine + 1, nextLine);
+            break;
+        }
+    }
+    
+    // 如果没有找到define部分，重置到头部之后
+    if (data.defines.empty()) {
+        nextLine = currentLine;
+    }
+    
+    // 解析任务块
+    for (currentLine = nextLine; currentLine < lines.size(); ) {
+        std::string processedLine = processLine(lines[currentLine]);
+        std::string taskName = isTaskBlockStart(processedLine);
+        
+        if (!taskName.empty()) {
+            size_t blockEndLine = currentLine;
+            TaskInfo task = parseTaskBlock(lines, currentLine, blockEndLine, data.defines);
+            data.tasks.push_back(task);
+            currentLine = blockEndLine;
+        } else {
+            currentLine++;
+        }
+    }
+    
+    // 进行第二轮变量替换，确保所有任务块的source字段中的变量都被替换
+    for (auto& task : data.tasks) {
+        // 替换source字段中的变量引用
+        task.source = TaskInfo::replaceVariables(task.source, data.defines);
+        
+        // 如果关键词包含引号，去除它们
+        if (task.keywords.size() >= 2 && task.keywords.front() == '"' && task.keywords.back() == '"') {
+            task.keywords = task.keywords.substr(1, task.keywords.size() - 2);
+        }
+    }
+    
+    return data;
+}
+
+std::map<std::string, std::string> TaskParser::parseHeader(
+    const std::vector<std::string>& lines, 
+    size_t startLine, 
+    size_t& endLine) {
+    
+    std::map<std::string, std::string> metadata;
+    endLine = startLine;
+    
+    for (; endLine < lines.size(); ++endLine) {
+        std::string processedLine = processLine(lines[endLine]);
+        
+        // 如果是define:或$开头的任务块，就结束头部解析
+        if (processedLine.find("define:") == 0 || isTaskBlockStart(processedLine) != "") {
+            break;
+        }
+        
+        // 解析YAML键值对
+        auto [key, value] = parseYamlLine(processedLine);
+        if (!key.empty()) {
+            metadata[key] = value;
+        }
+    }
+    
+    return metadata;
+}
+
+std::map<std::string, std::string> TaskParser::parseDefines(
+    const std::vector<std::string>& lines, 
+    size_t startLine, 
+    size_t& endLine) {
+    
+    std::map<std::string, std::string> defines;
+    endLine = startLine;
+    
+    for (; endLine < lines.size(); ++endLine) {
+        std::string processedLine = processLine(lines[endLine]);
+        
+        // 如果是空行或$开头的任务块，就结束define解析
+        if (processedLine.empty() || isTaskBlockStart(processedLine) != "") {
+            break;
+        }
+        
+        // 处理yaml列表项 "- key: value"
+        std::string listItem = parseYamlListItem(processedLine);
+        if (!listItem.empty()) {
+            auto [key, value] = parseYamlLine(listItem);
+            if (!key.empty()) {
+                defines[key] = value;
+            }
+        }
+    }
+    
+    return defines;
+}
+
+TaskInfo TaskParser::parseTaskBlock(
+    const std::vector<std::string>& lines, 
+    size_t startLine, 
+    size_t& endLine,
+    const std::map<std::string, std::string>& defines) {
+    
+    std::string processedLine = processLine(lines[startLine]);
+    std::string originalLine = lines[startLine];
+    std::string taskName = isTaskBlockStart(processedLine);
+    
+    // 检查任务名是否带引号（即已处理标记）
+    bool isQuoted = false;
+    if (originalLine.find("$\"") != std::string::npos && originalLine.find("\"", originalLine.find("$\"") + 2) != std::string::npos) {
+        isQuoted = true;
+    }
+    
+    // 替换任务名中可能存在的变量
+    taskName = TaskInfo::replaceVariables(taskName, defines);
+    
+    TaskInfo task(taskName);
+    task.source = "origin";  // 默认源
+    task.quoted = isQuoted;  // 设置quoted属性
+    
+    endLine = startLine + 1;
+    for (; endLine < lines.size(); ++endLine) {
+        processedLine = processLine(lines[endLine]);
+        
+        // 如果遇到下一个任务块，就结束当前块解析
+        if (isTaskBlockStart(processedLine) != "") {
+            break;
+        }
+        
+        // 处理任务指令
+        std::string directive = isTaskDirective(processedLine);
+        if (!directive.empty()) {
+            // 去除%前缀并获取指令内容
+            size_t colonPos = directive.find(' ');
+            std::string directiveType = colonPos != std::string::npos ? 
+                                      directive.substr(0, colonPos) : directive;
+            std::string directiveContent = colonPos != std::string::npos ? 
+                                         directive.substr(colonPos + 1) : "";
+            
+            directiveContent = StringUtils::strip(directiveContent);
+            
+            if (directiveType == "source") {
+                // 检查是否包含 guess 标志
+                std::string sourceContent = directiveContent;
+                bool useGuess = false;
+                
+                // 查找 guess 关键字
+                size_t guessPos = sourceContent.find(" guess");
+                if (guessPos != std::string::npos) {
+                    useGuess = true;
+                    // 移除 guess 关键字
+                    sourceContent = StringUtils::strip(sourceContent.substr(0, guessPos));
+                }
+                
+                task.source = sourceContent;
+                task.useGuess = useGuess;  // 设置 useGuess 标志
+                
+                // 解析依赖任务列表（按逗号分割）
+                task.dependencies.clear();
+                // 检查是否是xyz=xxx格式，如果是则不解析为依赖任务
+                if (!sourceContent.empty() && 
+                    sourceContent != "origin" && 
+                    sourceContent != "restart" &&
+                    sourceContent.find("xyz=") != 0) {  // 不是xyz=格式才解析依赖
+                    std::vector<std::string> deps = StringUtils::split(sourceContent, ',');
+                    for (const auto& dep : deps) {
+                        std::string trimmedDep = StringUtils::strip(dep);
+                        if (!trimmedDep.empty()) {
+                            task.dependencies.push_back(trimmedDep);
+                        }
+                    }
+                }
+            } else if (directiveType == "keywords") {
+                task.keywords = directiveContent;
+            } else if (directiveType == "program") {
+                task.programType = directiveContent;
+            } else if (directiveType == "extrakeywords") {
+                // 处理额外关键词，可能有多行，直到遇到end或下一个指令或任务块
+                std::stringstream extraKeywords;
+                bool isFirstLine = true;
+                size_t extraLine = endLine + 1;
+
+                // 如果directiveContent不为空，先添加它
+                if (!directiveContent.empty()) {
+                    extraKeywords << directiveContent;
+                    isFirstLine = false;
+                }
+
+                for (; extraLine < lines.size(); ++extraLine) {
+                    std::string extraProcessedLine = lines[extraLine];  // 不使用processLine，保留空格和注释
+                    std::string stripped = processLine(extraProcessedLine);
+                    
+                    // 检查是否遇到end终止符
+                    if (stripped == "end") {
+                        break;
+                    }
+                    
+                    // 检查是否遇到新的指令或任务块
+                    if (!stripped.empty() && 
+                        (isTaskDirective(stripped) != "" || 
+                         isTaskBlockStart(stripped) != "")) {
+                        Logger::getInstance().warning("Warning: extrakeywords block in task '" + task.blockName + 
+                                                   "' was not terminated with 'end'. Found new directive/task block instead.");
+                        break;
+                    }
+                    
+                    // 添加当前行，保持原始格式
+                    if (!isFirstLine) {
+                        extraKeywords << "\n";
+                    }
+                    extraKeywords << extraProcessedLine;
+                    isFirstLine = false;
+                }
+                
+                task.extraKeywords = extraKeywords.str();
+                endLine = extraLine;  // 调整循环索引（包含end行）
+            } else if (directiveType == "preprocess") {
+                // 处理预处理命令，可能有多行，直到遇到下一个指令或任务块
+                size_t cmdLine = endLine + 1;
+                for (; cmdLine < lines.size(); ++cmdLine) {
+                    std::string cmdProcessedLine = processLine(lines[cmdLine]);
+                    
+                    if (cmdProcessedLine.empty() || 
+                        isTaskDirective(cmdProcessedLine) != "" || 
+                        isTaskBlockStart(cmdProcessedLine) != "") {
+                        break;
+                    }
+                    
+                    task.addPreProcessCommand(cmdProcessedLine);
+                }
+                endLine = cmdLine - 1;  // 调整循环索引
+            } else if (directiveType == "process") {
+                // 处理处理命令，可能有多行，直到遇到下一个指令或任务块
+                size_t cmdLine = endLine + 1;
+                for (; cmdLine < lines.size(); ++cmdLine) {
+                    std::string cmdProcessedLine = processLine(lines[cmdLine]);
+                    
+                    if (cmdProcessedLine.empty() || 
+                        isTaskDirective(cmdProcessedLine) != "" || 
+                        isTaskBlockStart(cmdProcessedLine) != "") {
+                        break;
+                    }
+                    
+                    task.addProcessCommand(cmdProcessedLine);
+                }
+                endLine = cmdLine - 1;  // 调整循环索引
+            } else if (directiveType == "mod") {
+                // 处理变量修改，可能有多行，直到遇到下一个指令或任务块
+                size_t modLine = endLine + 1;
+                for (; modLine < lines.size(); ++modLine) {
+                    std::string modProcessedLine = processLine(lines[modLine]);
+                    
+                    if (modProcessedLine.empty() || 
+                        isTaskDirective(modProcessedLine) != "" || 
+                        isTaskBlockStart(modProcessedLine) != "") {
+                        break;
+                    }
+                    
+                    // 使用专门的mod解析函数
+                    auto [key, value] = parseModLine(modProcessedLine);
+                    if (!key.empty()) {
+                        task.addModValue(key, value);
+                    }
+                }
+                endLine = modLine - 1;  // 调整循环索引
+            } else if (directiveType == "archive") {
+                // 处理归档信息，可能有多行，直到遇到下一个指令或任务块
+                size_t archiveLine = endLine + 1;
+                for (; archiveLine < lines.size(); ++archiveLine) {
+                    std::string archiveProcessedLine = processLine(lines[archiveLine]);
+                    
+                    if (archiveProcessedLine.empty() || 
+                        isTaskDirective(archiveProcessedLine) != "" || 
+                        isTaskBlockStart(archiveProcessedLine) != "") {
+                        break;
+                    }
+                    
+                    // 处理strucid
+                    if (archiveProcessedLine.find("strucid") == 0) {
+                        auto parts = StringUtils::split(archiveProcessedLine, ' ');
+                        if (parts.size() > 1) {
+                            task.strucId = parts[1];
+                        }
+                    } 
+                    // 处理properties列表
+                    else if (archiveProcessedLine.find("properties") == 0) {
+                        // 提取{geom,sp,logfile}格式的属性列表
+                        std::string propList = archiveProcessedLine.substr(10);
+                        propList = StringUtils::strip(propList);
+                        
+                        if (propList.size() >= 2 && propList.front() == '{' && propList.back() == '}') {
+                            // 去除{}并分割
+                            propList = propList.substr(1, propList.size() - 2);
+                            auto props = StringUtils::split(propList, ',');
+                            
+                            for (const auto& prop : props) {
+                                task.addArchiveProperty(StringUtils::strip(prop));
+                            }
+                        }
+                    }
+                }
+                endLine = archiveLine - 1;  // 调整循环索引
+            }
+        }
+    }
+    
+    // 应用全局变量替换
+    task.applyVariables(defines);
+    
+    return task;
+}
+
+std::string TaskParser::processLine(const std::string& line) {
+    // 删除注释（#后面的内容）
+    size_t commentPos = line.find('#');
+    std::string result = commentPos != std::string::npos ? line.substr(0, commentPos) : line;
+    
+    // 删除前后空格
+    return StringUtils::strip(result);
+}
+
+std::pair<std::string, std::string> TaskParser::parseYamlLine(const std::string& line) {
+    size_t colonPos = line.find(':');
+    if (colonPos == std::string::npos) {
+        return {"", ""};
+    }
+    
+    std::string key = StringUtils::strip(line.substr(0, colonPos));
+    std::string value = colonPos + 1 < line.size() ? 
+                         StringUtils::strip(line.substr(colonPos + 1)) : "";
+    
+    // 自动去除value中的引号（双引号或单引号）
+    if (value.size() >= 2) {
+        if ((value.front() == '"' && value.back() == '"') ||
+            (value.front() == '\'' && value.back() == '\'')) {
+            value = value.substr(1, value.size() - 2);
+        }
+    }
+    
+    return {key, value};
+}
+
+std::string TaskParser::parseYamlListItem(const std::string& line) {
+    // 检查是否是"- key: value"格式
+    if (line.size() > 2 && line[0] == '-' && (line[1] == ' ' || line[1] == '\t')) {
+        return StringUtils::strip(line.substr(1));
+    }
+    return "";
+}
+
+std::string TaskParser::isTaskBlockStart(const std::string& line) {
+    // 检查是否以$开头
+    if (!line.empty() && line[0] == '$') {
+        std::string taskName = line.substr(1);  // 获取$后面的内容
+        
+        // 检查任务名是否带引号
+        bool hasQuotes = false;
+        if (taskName.size() >= 2 && taskName.front() == '"' && taskName.back() == '"') {
+            // 移除引号
+            taskName = taskName.substr(1, taskName.size() - 2);
+            hasQuotes = true;
+        }
+        
+        // 创建TaskInfo对象并设置quoted属性
+        TaskInfo task(taskName);
+        task.quoted = hasQuotes;
+        
+        return taskName;  // 返回去除引号后的任务名
+    }
+    return "";
+}
+
+std::string TaskParser::isTaskDirective(const std::string& line) {
+    // 检查是否以%开头
+    if (!line.empty() && line[0] == '%') {
+        return line.substr(1);  // 返回指令（不含%）
+    }
+    return "";
+}
+
+std::pair<std::string, std::string> TaskParser::parseModLine(const std::string& line) {
+    // 解析简单的空格分隔的key-value对（如 "spin 1"）
+    auto parts = StringUtils::split(line, ' ');
+    if (parts.size() >= 2) {
+        std::string key = parts[0];
+        
+        // 将剩余部分重新组合为值（处理多个空格的情况）
+        std::string value;
+        for (size_t i = 1; i < parts.size(); ++i) {
+            if (i > 1) value += " ";
+            value += parts[i];
+        }
+        
+        return {key, value};
+    }
+    
+    // 如果不是简单的空格分隔的格式，尝试YAML格式
+    return parseYamlLine(line);
+} 
