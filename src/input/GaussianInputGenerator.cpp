@@ -1,4 +1,5 @@
 #include "input/GaussianInputGenerator.h"
+#include "input/BaseInputGenerator.h"
 #include "utils/PathUtils.h"
 #include "utils/StringUtils.h"
 #include "Logger.h"
@@ -79,32 +80,14 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
             gjfFile << taskInfo.blockName << "\n\n";
 
             // 4. 写入电荷和自旋多重度
-            // 检查modValues中是否有对电荷和自旋多重度的修改
-            int charge = geomData.charge;
-            int spinMultiplicity = geomData.spinMultiplicity;
-            
-            // 如果modValues中有对应的修改，则使用修改后的值
-            auto it = taskInfo.modValues.find("charge");
-            if (it != taskInfo.modValues.end()) {
-                try {
-                    charge = std::stoi(it->second);
-                    logger.display("taskInfo.modValues: apply charge=" + std::to_string(charge));
-                    logger.info("taskInfo.modValues: apply charge=" + std::to_string(charge));
-                } catch (const std::exception& e) {
-                    logger.warning("taskInfo.modValues: cannot parse charge value '" + it->second + "': " + e.what());
-                }
-            }
-            
-            it = taskInfo.modValues.find("spin");
-            if (it != taskInfo.modValues.end()) {
-                try {
-                    spinMultiplicity = std::stoi(it->second);
-                    logger.display("taskInfo.modValues: apply spin=" + std::to_string(spinMultiplicity));
-                    logger.info("taskInfo.modValues: apply spin=" + std::to_string(spinMultiplicity));
-                } catch (const std::exception& e) {
-                    logger.warning("taskInfo.modValues: cannot parse spin value '" + it->second + "': " + e.what());
-                }
-            }
+            // 应用modValues中的修改到电荷和自旋多重度
+            int charge, spinMultiplicity;
+            taskInfo.applyModValuesAndLog(
+                geomData.charge,
+                geomData.spinMultiplicity,
+                charge,
+                spinMultiplicity
+            );
             
             gjfFile << charge << " " << spinMultiplicity << "\n";
 

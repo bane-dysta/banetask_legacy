@@ -490,14 +490,24 @@ std::pair<std::string, std::string> TaskParser::parseModLine(const std::string& 
     if (parts.size() >= 2) {
         std::string key = parts[0];
         
-        // 将剩余部分重新组合为值（处理多个空格的情况）
-        std::string value;
-        for (size_t i = 1; i < parts.size(); ++i) {
-            if (i > 1) value += " ";
-            value += parts[i];
+        // 检查是否是 add 或 subtract 操作
+        if (parts.size() >= 3 && (parts[1] == "add" || parts[1] == "subtract")) {
+            std::string operation = parts[1];
+            std::string value = parts[2];
+            
+            // 构造特殊格式的键值对，格式为 "key:operation:value"
+            std::string specialKey = key + ":" + operation;
+            return {specialKey, value};
+        } else {
+            // 将剩余部分重新组合为值（处理多个空格的情况）
+            std::string value;
+            for (size_t i = 1; i < parts.size(); ++i) {
+                if (i > 1) value += " ";
+                value += parts[i];
+            }
+            
+            return {key, value};
         }
-        
-        return {key, value};
     }
     
     // 如果不是简单的空格分隔的格式，尝试YAML格式

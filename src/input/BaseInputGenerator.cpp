@@ -169,3 +169,101 @@ std::string BaseInputGenerator::replaceParameters(
     
     return result;
 }
+
+bool BaseInputGenerator::applyModValues(
+    const std::map<std::string, std::string>& modValues,
+    int originalCharge,
+    int originalSpin,
+    int& finalCharge,
+    int& finalSpin
+) {
+    finalCharge = originalCharge;
+    finalSpin = originalSpin;
+    bool modified = false;
+    
+    // 处理电荷修改
+    auto chargeIt = modValues.find("charge");
+    if (chargeIt != modValues.end()) {
+        try {
+            int newCharge = std::stoi(chargeIt->second);
+            if (newCharge != originalCharge) {
+                finalCharge = newCharge;
+                modified = true;
+            }
+        } catch (const std::exception& e) {
+            // 如果解析失败，保持原值
+        }
+    }
+    
+    // 处理电荷加法操作
+    auto chargeAddIt = modValues.find("charge:add");
+    if (chargeAddIt != modValues.end()) {
+        try {
+            int addValue = std::stoi(chargeAddIt->second);
+            if (addValue != 0) {
+                finalCharge += addValue;
+                modified = true;
+            }
+        } catch (const std::exception& e) {
+            // 如果解析失败，忽略此操作
+        }
+    }
+    
+    // 处理电荷减法操作
+    auto chargeSubtractIt = modValues.find("charge:subtract");
+    if (chargeSubtractIt != modValues.end()) {
+        try {
+            int subtractValue = std::stoi(chargeSubtractIt->second);
+            if (subtractValue != 0) {
+                finalCharge -= subtractValue;
+                modified = true;
+            }
+        } catch (const std::exception& e) {
+            // 如果解析失败，忽略此操作
+        }
+    }
+    
+    // 处理自旋修改
+    auto spinIt = modValues.find("spin");
+    if (spinIt != modValues.end()) {
+        try {
+            int newSpin = std::stoi(spinIt->second);
+            if (newSpin != originalSpin) {
+                finalSpin = newSpin;
+                modified = true;
+            }
+        } catch (const std::exception& e) {
+            // 如果解析失败，保持原值
+        }
+    }
+    
+    // 处理自旋加法操作
+    auto spinAddIt = modValues.find("spin:add");
+    if (spinAddIt != modValues.end()) {
+        try {
+            int addValue = std::stoi(spinAddIt->second);
+            if (addValue != 0) {
+                finalSpin += addValue;
+                modified = true;
+            }
+        } catch (const std::exception& e) {
+            // 如果解析失败，忽略此操作
+        }
+    }
+    
+    // 处理自旋减法操作
+    auto spinSubtractIt = modValues.find("spin:subtract");
+    if (spinSubtractIt != modValues.end()) {
+        try {
+            int subtractValue = std::stoi(spinSubtractIt->second);
+            if (subtractValue != 0) {
+                finalSpin -= subtractValue;
+                modified = true;
+            }
+        } catch (const std::exception& e) {
+            // 如果解析失败，忽略此操作
+        }
+    }
+    
+    return modified;
+}

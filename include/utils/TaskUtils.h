@@ -156,6 +156,21 @@ public:
      * @return 如果找到"Normal termination"返回true
      */
     static bool checkNormalTermination(const std::string& logFilePath, bool checkLastLineOnly);
+    
+    /**
+     * 检查ORCA任务是否正常完成
+     * @param logFilePath ORCA日志文件路径
+     * @return 如果找到"****ORCA TERMINATED NORMALLY****"标志返回true
+     */
+    static bool isOrcaTaskCompleted(const std::string& logFilePath);
+    
+    /**
+     * 检查任务是否完成（自动识别Gaussian或ORCA任务）
+     * @param logFilePath 日志文件路径
+     * @param checkLastLineOnly 是否只检查最后一行（仅对Gaussian有效）
+     * @return 如果任务正常完成返回true
+     */
+    static bool checkTaskCompletion(const std::string& logFilePath, bool checkLastLineOnly = true);
 };
 
 #endif // TASK_UTILS_H 

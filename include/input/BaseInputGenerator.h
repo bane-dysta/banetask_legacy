@@ -13,6 +13,24 @@
  * 提供所有输入文件生成器共同的功能，避免代码重复
  */
 class BaseInputGenerator {
+public:
+    /**
+     * 应用modValues中的修改到电荷和自旋多重度
+     * @param modValues 修改值映射表
+     * @param originalCharge 原始电荷
+     * @param originalSpin 原始自旋多重度
+     * @param finalCharge 输出参数，最终电荷
+     * @param finalSpin 输出参数，最终自旋多重度
+     * @return 如果发生了修改则返回true
+     */
+    static bool applyModValues(
+        const std::map<std::string, std::string>& modValues,
+        int originalCharge,
+        int originalSpin,
+        int& finalCharge,
+        int& finalSpin
+    );
+
 protected:
     /**
      * 解析默认参数字符串

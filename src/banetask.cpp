@@ -27,7 +27,6 @@
 // BANETASK_LOG_PATH - 日志输出路径（如未设置则使用BANETASK_TASK_PATH
 // 使用ConfigUtils统一处理配置文件读取
 
-
 void printUsage(const std::string& programName) {
     auto& logger = Logger::getInstance();
     
@@ -48,11 +47,11 @@ void printUsage(const std::string& programName) {
     logger.display("╠═╩═╗╔╩══╩╗║ ╚╗ ║║══╣    ║   ╠═══╣╚═══╗╠═╩═╗", Logger::ConsoleColor::CYAN);
     logger.display("║   ║║    ║║  ║ ║║       ║   ║   ║    ║║   ║", Logger::ConsoleColor::CYAN);
     logger.display("╚═══╝╩    ╩╩  ╚═╝╚═══╝   ╩   ╩   ╩╚═══╝╩   ╩", Logger::ConsoleColor::CYAN);
-    logger.display("banetask v1.0.0: QM Task Control System", Logger::ConsoleColor::GREEN);
+    logger.display("banetask v2.0.0: QM Task Control System", Logger::ConsoleColor::GREEN);
     logger.display("Author: Bane Dysta", Logger::ConsoleColor::GREEN);
-    logger.display("Feedback: https://gitee.com/bane-dysta/banetask", Logger::ConsoleColor::GREEN);
+    logger.display("Feedback: https://gitee.com/bane-dysta/banetask2", Logger::ConsoleColor::GREEN);
     logger.display("If you would like to cite banetask, you can use:", Logger::ConsoleColor::GREEN);
-    logger.display("Chiyuan Wei, banetask, Version 1.0.0, https://gitee.com/bane-dysta/banetask (accessed on 日 月 年)", Logger::ConsoleColor::GREEN);
+    logger.display("Chiyuan Wei, banetask, Version 2.0.0, https://gitee.com/bane-dysta/banetask2 (accessed on 日 月 年)", Logger::ConsoleColor::GREEN);
     logger.display("");
     logger.display("Usage: " + programName + " [options] [task file path]");
     logger.display("options:");
@@ -89,11 +88,11 @@ void printVersion() {
     logger.display("██╔══██╗██╔══██║██║╚██╗██║██╔══╝     ██║   ██╔══██║╚════██║██╔═██╗ ");
     logger.display("██████╔╝██║  ██║██║ ╚████║███████╗   ██║   ██║  ██║███████║██║  ██╗");
     logger.display("╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═══╝╚══════╝   ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝");
-    logger.display("Banetask v1.0.0: QM Task Control System");
+    logger.display("Banetask v2.0.0: QM Task Control System");
     logger.display("Author: Bane Dysta");
-    logger.display("Feedback: https://gitee.com/bane-dysta/banetask");
+    logger.display("Feedback: https://gitee.com/bane-dysta/banetask2");
     logger.display("If you would like to cite banetask, you can use:");
-    logger.display("Chiyuan Wei, banetask, Version 1.0.0, https://gitee.com/bane-dysta/banetask (accessed on 日 月 年)");
+    logger.display("Chiyuan Wei, banetask, Version 1.0.0, https://gitee.com/bane-dysta/banetask2 (accessed on 日 月 年)");
 }
 
 // 查找所有任务文件
@@ -281,13 +280,13 @@ bool checkDependencyComplete(const std::string& taskDir,
             return false;
         }
         
-        // 使用TaskUtils统一检查Normal termination
-        bool foundTermination = TaskUtils::checkNormalTermination(prevTaskLog, checkLastLineOnly);
+        // 使用TaskUtils统一检查任务完成状态（自动识别Gaussian或ORCA）
+        bool foundTermination = TaskUtils::checkTaskCompletion(prevTaskLog, checkLastLineOnly);
         
         if (checkLastLineOnly) {
-            logger.debug("检查最后一行是否包含Normal termination");
+            logger.debug("检查最后一行是否包含任务完成标志");
         } else {
-            logger.debug("检查整个文件是否包含Normal termination");
+            logger.debug("检查整个文件是否包含任务完成标志");
         }
         
         if (!foundTermination) {

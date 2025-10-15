@@ -1,4 +1,6 @@
 #include "core/TaskInfo.h"
+#include "input/BaseInputGenerator.h"
+#include "Logger.h"
 #include <sstream>
 #include <algorithm>
 #include <regex>
@@ -262,4 +264,20 @@ std::string TaskInfo::replaceVariables(const std::string& input,
     }
     
     return result;
+}
+
+bool TaskInfo::applyModValuesAndLog(int originalCharge, int originalSpin, 
+                                   int& finalCharge, int& finalSpin) const {
+    // 使用BaseInputGenerator的applyModValues方法
+    bool modified = BaseInputGenerator::applyModValues(
+        modValues, originalCharge, originalSpin, finalCharge, finalSpin);
+    
+    // 如果发生了修改，记录日志
+    if (modified) {
+        Logger& logger = Logger::getInstance();
+        logger.display("taskInfo.modValues: final charge=" + std::to_string(finalCharge) + 
+                      ", final spin=" + std::to_string(finalSpin));
+    }
+    
+    return modified;
 } 

@@ -61,6 +61,15 @@ public:
                                        const std::string& originalFileName, 
                                        const std::string& inputFile);
 
+
+    /**
+     * 使用 ofakeg 程序处理 ORCA 输出文件
+     * @param orcaLogPath ORCA 日志文件路径
+     * @param outputDir 输出目录
+     * @return 处理成功返回true
+     */
+    static bool processOrcaLogWithOfakeg(const std::string& orcaLogPath, const std::string& outputDir);
+
 private:
     /**
      * 解析几何结构块

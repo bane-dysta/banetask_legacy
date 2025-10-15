@@ -27,83 +27,98 @@ namespace fs = std::experimental::filesystem;
 
 // 创建测试文件夹
 void createTestFiles() {
-    // 创建simple目录
-    fs::create_directories("simple");
-    
-    // 写入test_simple.bt
+    fs::create_directories("test");
+
     std::string btContent = 
-        "# 测试Banetask的简单示例文件\n"
-        "title: test_simple\n"
-        "molecule_id: 1\n"
-        "smiles: CCO  # 乙醇的SMILES表达式\n"
-        "InChi: InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3\n"
-        "task_aim: 测试BaneTask功能\n"
+        "#!/home/bane/scripts/programs/banetask2/build/banetask\n"
+        "# 可以使用shebang作为脚本执行；文件头可以写yaml风格define来定义变量\n"
+        "# inputname是预设占位符，将被替换为输入文件名(无后缀)\n"
         "define: \n"
-        "  - calc_level: B3LYP\n"
-        "  - basis_set: 6-31G(d)\n"
-        "  - solvent: water\n"
+        "  - func: B3LYP\n"
+        "  - func_orca: B3LYP/G\n"
+        "  - basis: 6-31G(d)\n"
+        "  - basis_orca: def2-svp\n"
+        "  - solvent_gau: scrf\n"
+        "  - solvent_orca: SMD(water)\n"
+        "  - DFT-D: em=gd3bj\n"
         "\n"
-        "# 第一个任务块：基本几何优化\n"
+        "# 几何优化\n"
+        "# 从输入文件获取几何结构\n"
         "$opt\n"
-        "    %source origin  # 从输入文件获取几何结构\n"
-        "    %keywords \"opt freq [calc_level]/[basis_set] scrf=(solvent=[solvent])\"\n"
-        "    %archive\n"
-        "        strucid opt\n"
-        "        properties {log_file,fchk_file}\n"
+        "    %source origin\n"
+        "    %keywords \"opt freq [func]/[basis] [DFT-D] scrf out=wfn\"\n"
+        "    %process        # 后处理命令，写入comd\n"
+        "        scripts fchk\n"
+        "        mkdir -p ../Results/conceptDFT\n"
+        "        cp N.wfn ../Results/conceptDFT\n"
+        "        banedata -x\n"
+        "        cp last_[inputname].xyz ../Results/conceptDFT   \n"
+        "        scripts conceptDFT\n"
+        "    %extrakeywords  # 额外关键词，将追加到坐标后\n"
+        "N.wfn\n"
+        "    end exkwd\n"
         "\n"
-        "# 第二个任务块：单点能量计算，依赖于opt任务\n"
-        "$sp\n"
-        "    %source opt guess  # 从opt任务获取几何结构并读取波函数初猜\n"
-        "    %keywords \"sp [calc_level]/[basis_set] scrf=(solvent=[solvent]) pop=full\"\n"
+        "$N-1\n"
+        "    %source opt\n"
+        "    %preprocess         # 预处理命令，写入pre_comd\n"
+        "        cat [inputname].gjf > origin\n"
+        "    %keywords \"[func]/[bset] [scrf] [DFT-D] out=wfn\"\n"
+        "    %mod                # 修改电荷/自旋     \n"
+        "        spin add 1\n"
+        "        charge add 1    # 失1电子，电荷+1\n"
         "    %process\n"
-        "        scripts fchk       # 将checkpoint文件转换为fchk格式\n"
-        "        multiwfn [inputname].fchk,iri\n"
-        "        multiwfn [inputname].fchk,esp\n"
-        "        copy [inputname].fchk,../results/\n"
-        "        analysis nimag     # 检查虚频\n"
-        "        echo \"分析完成！\" > status.txt\n"
+        "        scripts fchk\n"
+        "        cp N-1.wfn ../Results/conceptDFT\n"
+        "        scripts conceptDFT\n"
+        "    %extrakeywords\n"
+        "N-1.wfn\n"
+        "    end exkwd\n"
+        "\n"
+        "$N+1\n"
+        "    %source opt\n"
+        "    %keywords \"[func]/[bset] [scrf] [DFT-D] out=wfn\"\n"
         "    %mod\n"
-        "        spin 3  # 修改自旋多重度为3\n"
-        "    %archive\n"
-        "        strucid 1\n"
-        "        properties {log_file}\n"
-        "\n"
-        "# orca 任务\n"
-        "$soc\n"
-        "    %program orca\n"
-        "    %source opt  # 从opt任务获取几何结构并读取波函数初猜\n"
-        "    %keywords \"job=soc func=wb97x-d3 basis=def2-svp\"\n"
+        "        spin add 1\n"
+        "        charge subtract 1\n"
         "    %process\n"
-        "        scripts fgbw\n"
-        "        scripts soc\n"
-        "    %archive\n"
-        "        strucid 1\n"
-        "        properties {log_file,png_file}";
+        "        scripts fchk\n"
+        "        cp N+1.wfn ../Results/conceptDFT\n"
+        "        scripts conceptDFT\n"
+        "    %extrakeywords\n"
+        "N+1.wfn\n"
+        "    end exkwd\n"
+        "\n"
+        "$orcatest\n"
+        "    %program orca   # orca任务，keywords按照orca风格书写\n"
+        "    %source opt\n"
+        "    %keywords \"[func_orca] def2-svp tightSCF RIJCOSX def2/J [solvent_orca]\"\n"
+        "    %extrakeywords\n"
+        "%maxcore 3000\n"
+        "%pal nprocs 4 end\n"
+        "%tddft\n"
+        "  nroots      3\n"
+        "  dosoc       true\n"
+        "  printlevel  3\n"
+        "end\n"
+        "    end exkwd\n"
+        "\n"
+        "$orcatest2\n"
+        "    %program other  # 模板任务，%keywords内写键值对替换模板变量\n"
+        "    %source opt\n"
+        "    %keywords \"job=orca_soc func=[func_orca] basis=[basis_orca]\"\n";
 
-    // 写入test_simple.xyz
     std::string xyzContent = 
-        "9\n"
+        "3\n"
         "0 1\n"
-        "C        -0.02620       -0.59180        0.00000\n"
-        "C         0.00870        0.93380        0.00000\n"
-        "O         1.33030        1.43920        0.00000\n"
-        "H         1.35280        2.40920        0.00000\n"
-        "H        -0.50420        1.33020        0.88520\n"
-        "H        -0.50420        1.33020       -0.88520\n"
-        "H         0.47930       -0.98820       -0.88520\n"
-        "H         0.47930       -0.98820        0.88520\n"
-        "H        -1.06580       -0.92990        0.00000";
+        "O                 -2.68794330    2.84397159    0.00000000\n"
+        "H                 -1.72794330    2.84397159    0.00000000\n"
+        "H                 -3.00839789    3.74890742    0.00000000";
 
-    PathUtils::writeStringToFile("simple/test_simple.bt", btContent);
-    PathUtils::writeStringToFile("simple/test_simple.xyz", xyzContent);
+    PathUtils::writeStringToFile("test/test.bt", btContent);
+    PathUtils::writeStringToFile("test/test.xyz", xyzContent);
     
-    std::cout << "已创建测试文件夹 simple/" << std::endl;
+    std::cout << "已创建测试文件夹 test/" << std::endl;
 }
-
-// 任务文件选择和几何文件收集函数已移到TaskUtils
-// std::string selectTaskFile(const std::string& directory) - 已移到TaskUtils
-// std::vector<std::string> collectGeometryFiles(const std::string& directory) - 已移到TaskUtils
-// void createTaskDirectory(...) - 已移到TaskUtils
 
 // 批处理模式
 void batchProcess() {

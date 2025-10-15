@@ -1,6 +1,7 @@
 #include "utils/TaskUtils.h"
 #include "utils/PathUtils.h"
 #include "utils/StringUtils.h"
+#include "Logger.h"
 #include <iostream>
 #include <fstream>
 #include <regex>
@@ -610,4 +611,49 @@ bool TaskUtils::checkNormalTermination(const std::string& logFilePath, bool chec
         }
         return fileContent.find("Normal termination") != std::string::npos;
     }
+}
+
+bool TaskUtils::isOrcaTaskCompleted(const std::string& logFilePath) {
+    auto& logger = Logger::getInstance();
+    std::ifstream file(logFilePath);
+    if (!file.is_open()) {
+        logger.error("Cannot open log file: " + logFilePath);
+        return false;
+    }
+
+    std::vector<std::string> lines;
+    std::string line;
+    while (std::getline(file, line)) {
+        lines.push_back(line);
+    }
+    file.close();
+
+    if (lines.empty()) {
+        logger.warning("Log file is empty: " + logFilePath);
+        return false;
+    }
+
+    // check if ****ORCA TERMINATED NORMALLY**** flag exists in last 5 lines
+    const std::string orcaTerminationFlag = "****ORCA TERMINATED NORMALLY****";
+    size_t startLine = (lines.size() > 5) ? lines.size() - 5 : 0;
+    
+    for (size_t i = startLine; i < lines.size(); ++i) {
+        if (lines[i].find(orcaTerminationFlag) != std::string::npos) {
+            logger.skip("Detected ORCA normal termination flag: " + logFilePath);
+            return true;
+        }
+    }
+    
+    logger.skip("ORCA normal termination flag not detected: " + logFilePath);
+    return false;
+}
+
+bool TaskUtils::checkTaskCompletion(const std::string& logFilePath, bool checkLastLineOnly) {
+    // 首先尝试检查是否为ORCA任务
+    if (isOrcaTaskCompleted(logFilePath)) {
+        return true;
+    }
+    
+    // 如果不是ORCA任务，使用Gaussian的检查方法
+    return checkNormalTermination(logFilePath, checkLastLineOnly);
 } 

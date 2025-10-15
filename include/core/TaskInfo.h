@@ -150,6 +150,17 @@ public:
      */
     static std::string replaceVariables(const std::string& input, 
                                       const std::map<std::string, std::string>& variables);
+    
+    /**
+     * 应用modValues中的修改到电荷和自旋多重度，并记录修改信息
+     * @param originalCharge 原始电荷
+     * @param originalSpin 原始自旋多重度
+     * @param finalCharge 输出参数，最终电荷
+     * @param finalSpin 输出参数，最终自旋多重度
+     * @return 如果发生了修改则返回true
+     */
+    bool applyModValuesAndLog(int originalCharge, int originalSpin, 
+                             int& finalCharge, int& finalSpin) const;
 };
 
 #endif // TASK_INFO_H 
