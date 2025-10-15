@@ -2,6 +2,7 @@
 #include "utils/StringUtils.h"
 #include "utils/PathUtils.h"
 #include "utils/EnvUtils.h"
+#include "utils/ConfigUtils.h"
 #include "Logger.h"
 #include <fstream>
 #include <sstream>
@@ -15,7 +16,8 @@ bool OtherInputGenerator::createInput(
     const std::string& outputDir,
     const std::string& originalFileName,
     const std::string& templatesDir,
-    const std::map<std::string, std::string>& defines
+    const std::map<std::string, std::string>& defines,
+    const std::map<std::string, std::string>& config
 ) {
     auto& logger = Logger::getInstance();
     logger.debug("开始生成其他程序输入文件...");
@@ -34,7 +36,7 @@ bool OtherInputGenerator::createInput(
         }
         
         // 解析实际使用的模板目录路径
-        std::string actualTemplatesDir = resolveTemplateDir(templatesDir, defines);
+        std::string actualTemplatesDir = resolveTemplateDir(templatesDir, defines, config);
         logger.debug("使用其他程序模板目录: " + actualTemplatesDir);
         
         // 获取文件后缀，默认为 "inp"
@@ -106,7 +108,8 @@ bool OtherInputGenerator::createInput(
 
 std::string OtherInputGenerator::resolveTemplateDir(
     const std::string& templatesDir,
-    const std::map<std::string, std::string>& defines
+    const std::map<std::string, std::string>& defines,
+    const std::map<std::string, std::string>& config
 ) {
     auto& logger = Logger::getInstance();
     
@@ -124,8 +127,8 @@ std::string OtherInputGenerator::resolveTemplateDir(
         return templatesDir;
     }
     
-    // 优先级3: 默认路径
-    std::string defaultDir = "/usr/share/banetask/other_templates";
+    // 优先级3: 使用ConfigUtils获取默认路径
+    std::string defaultDir = ConfigUtils::getConfigValue("BANETASK_OTHER_TEMPLATES_PATH", config);
     logger.debug("使用默认模板目录: " + defaultDir);
     return defaultDir;
 }

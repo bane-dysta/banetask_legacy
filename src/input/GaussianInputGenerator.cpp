@@ -1,10 +1,10 @@
 #include "input/GaussianInputGenerator.h"
 #include "utils/PathUtils.h"
 #include "utils/StringUtils.h"
+#include "Logger.h"
 #include <fstream>
 #include <sstream>
 #include <regex>
-#include <iostream> // For error logging
 #include <iomanip>  // 添加 iomanip 头文件
 
 bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
@@ -13,15 +13,17 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
                                      const std::string& sourceBasename,
                                      bool useGuess,
                                      const std::string& guessTaskName) {
+    auto& logger = Logger::getInstance();
+    
     if (!geomData.valid) {
-        std::cerr << "Error: Invalid GeometryData provided for task '" << taskInfo.blockName << "'." << std::endl;
+        logger.error("Invalid GeometryData provided for task '" + taskInfo.blockName + "'.");
         return false;
     }
 
     // 确保输出目录存在
     if (!PathUtils::directoryExists(outputDir)) {
         if (!PathUtils::createDirectory(outputDir, true)) { // true for recursive creation
-            std::cerr << "Error: Failed to create output directory: " << outputDir << std::endl;
+            logger.error("Failed to create output directory: " + outputDir);
             return false;
         }
     }
@@ -44,13 +46,12 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
 
         std::ofstream gjfFile(outputGjfPath);
         if (!gjfFile.is_open()) {
-            std::cerr << "Error: Failed to open GJF file for writing: " << outputGjfPath << std::endl;
+            logger.error("Failed to open GJF file for writing: " + outputGjfPath);
             continue; // 继续尝试下一个关键词
         }
 
         try {
             // 1. 写入 Link 0 命令 (%chk)
-            // 注意：原始python脚本将chk文件放在任务目录下，这里也保持一致
             gjfFile << "%chk=" << PathUtils::getBasename(chkPath) << "\n"; // 只写入文件名
 
             // 如果使用波函数初猜，添加%oldchk行
@@ -87,9 +88,10 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
             if (it != taskInfo.modValues.end()) {
                 try {
                     charge = std::stoi(it->second);
-                    std::cout << "应用mod值：电荷已修改为 " << charge << std::endl;
+                    logger.display("taskInfo.modValues: apply charge=" + std::to_string(charge));
+                    logger.info("taskInfo.modValues: apply charge=" + std::to_string(charge));
                 } catch (const std::exception& e) {
-                    std::cerr << "警告: 无法解析mod中的电荷值 '" << it->second << "': " << e.what() << std::endl;
+                    logger.warning("taskInfo.modValues: cannot parse charge value '" + it->second + "': " + e.what());
                 }
             }
             
@@ -97,9 +99,10 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
             if (it != taskInfo.modValues.end()) {
                 try {
                     spinMultiplicity = std::stoi(it->second);
-                    std::cout << "应用mod值：自旋多重度已修改为 " << spinMultiplicity << std::endl;
+                    logger.display("taskInfo.modValues: apply spin=" + std::to_string(spinMultiplicity));
+                    logger.info("taskInfo.modValues: apply spin=" + std::to_string(spinMultiplicity));
                 } catch (const std::exception& e) {
-                    std::cerr << "警告: 无法解析mod中的自旋值 '" << it->second << "': " << e.what() << std::endl;
+                    logger.warning("taskInfo.modValues: cannot parse spin value '" + it->second + "': " + e.what());
                 }
             }
             
@@ -139,7 +142,7 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
                                 << std::fixed << std::setprecision(8) << z << "\n";
                     }
                 } else {
-                    std::cerr << "Warning: Could not parse coordinate line: " << coordLine << std::endl;
+                    logger.warning("Could not parse coordinate line: " + coordLine);
                 }
             }
 
@@ -149,15 +152,15 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
                  gjfFile << "\n" << processedExtraKeyword; // 额外关键词前通常需要一个空行
             }
 
-            // 7. 文件末尾需要两个空行
-            gjfFile << "\n\n";
+            // 7. 文件末尾需要至少两个空行
+            gjfFile << "\n\n\n";
 
             gjfFile.close();
-            std::cout << "Generated Gaussian input file: " << outputGjfPath << std::endl;
+            logger.info("Generated Gaussian input file: " + outputGjfPath);
             success = true; // 标记成功
 
         } catch (const std::exception& e) {
-            std::cerr << "Error writing to GJF file " << outputGjfPath << ": " << e.what() << std::endl;
+            logger.error("Error writing to GJF file " + outputGjfPath + ": " + e.what());
             gjfFile.close(); // 确保关闭文件
             std::remove(outputGjfPath.c_str()); // 删除不完整的文件
         }
@@ -228,7 +231,7 @@ std::vector<std::string> GaussianInputGenerator::expandKeywordSets(const std::st
          if (tempBase.find("{}") == std::string::npos) {
             results.push_back(tempBase);
          } else {
-             std::cerr << "Warning: Mismatch between placeholders and options in keyword expansion for: " << keywords << std::endl;
+             Logger::getInstance().warning("Mismatch between placeholders and options in keyword expansion for: " + keywords);
          }
      }
 
@@ -283,7 +286,7 @@ std::vector<std::string> GaussianInputGenerator::getKeywordIdentifiers(const std
 
      // 验证生成的标识符数量是否与展开的关键词数量匹配
      if (identifiers.size() != expandedKeywords.size()) {
-          std::cerr << "Warning: Mismatch in identifier generation for keywords: " << originalKeywords << std::endl;
+           Logger::getInstance().warning("Mismatch in identifier generation for keywords: " + originalKeywords);
           // 可以选择返回空，或尝试返回部分结果
           return {};
      }

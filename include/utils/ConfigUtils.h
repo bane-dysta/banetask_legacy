@@ -6,6 +6,31 @@
 #include <vector>
 
 /**
+ * @struct DefaultConfig
+ * @brief 默认配置值结构体
+ * 
+ * 集中管理所有配置项的默认值
+ */
+struct DefaultConfig {
+    // 路径配置
+    static const std::string SCRIPTS_PATH;
+    static const std::string WFN_EXAMPLES_PATH;
+    static const std::string EXTERNAL_SCRIPTS_PATH;
+    static const std::string TASK_PATH;
+    static const std::string LOG_PATH;
+    static const std::string TEMPLATE_PATH;
+    static const std::string OTHER_TEMPLATES_PATH;
+    static const std::string ORCA_TEMPLATES_PATH;
+    
+    /**
+     * 获取指定配置项的默认值
+     * @param key 配置项名称
+     * @return 默认值，如果未找到则返回空字符串
+     */
+    static std::string getDefaultValue(const std::string& key);
+};
+
+/**
  * @class ConfigUtils
  * @brief 提供配置文件处理相关的工具函数
  * 
@@ -33,6 +58,14 @@ public:
      * @return 实际使用的配置文件路径，如果未找到则返回空字符串
      */
     static std::string getConfigFilePath(const std::string& configName);
+    
+    /**
+     * 获取配置值（优先级：环境变量 > 配置文件 > 默认值）
+     * @param key 配置项名称
+     * @param config 配置文件内容
+     * @return 配置值
+     */
+    static std::string getConfigValue(const std::string& key, const std::map<std::string, std::string>& config);
 
 private:
     /**

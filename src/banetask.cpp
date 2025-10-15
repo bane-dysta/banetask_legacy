@@ -24,8 +24,7 @@
 // BANETASK_WFN_EXAMPLES_PATH - WFN示例路径  
 // BANETASK_EXTERNAL_SCRIPTS_PATH - 外部脚本路径
 // BANETASK_TASK_PATH - 任务搜索路径
-// BANETASK_LOG_PATH - 日志输出路径（如未设置则使用BANETASK_TASK_PATH）
-
+// BANETASK_LOG_PATH - 日志输出路径（如未设置则使用BANETASK_TASK_PATH
 // 使用ConfigUtils统一处理配置文件读取
 
 
@@ -35,24 +34,15 @@ void printUsage(const std::string& programName) {
     // 读取配置文件
     std::map<std::string, std::string> config = ConfigUtils::readConfigFile("banetask.conf");
     std::string configFilePath = ConfigUtils::getConfigFilePath("banetask.conf");
-    // 获取环境变量的实际值，如果环境变量不存在则使用配置文件的值，如果配置文件也没有则使用默认值
-    std::string scriptsPath = EnvUtils::get("BANETASK_SCRIPTS_PATH", 
-                             config.count("BANETASK_SCRIPTS_PATH") ? config["BANETASK_SCRIPTS_PATH"] : "/usr/share/banetask/scripts");
+    // 使用ConfigUtils统一获取配置值（优先级：环境变量 > 配置文件 > 默认值）
+    std::string scriptsPath = ConfigUtils::getConfigValue("BANETASK_SCRIPTS_PATH", config);
+    std::string wfnExamplesPath = ConfigUtils::getConfigValue("BANETASK_WFN_EXAMPLES_PATH", config);
+    std::string externalScriptsPath = ConfigUtils::getConfigValue("BANETASK_EXTERNAL_SCRIPTS_PATH", config);
+    std::string taskPath = ConfigUtils::getConfigValue("BANETASK_TASK_PATH", config);
+    std::string logPath = ConfigUtils::getConfigValue("BANETASK_LOG_PATH", config);
+    std::string templatePath = ConfigUtils::getConfigValue("BANETASK_TEMPLATE_PATH", config);
+    std::string otherTemplatesPath = ConfigUtils::getConfigValue("BANETASK_OTHER_TEMPLATES_PATH", config);
     
-    std::string wfnExamplesPath = EnvUtils::get("BANETASK_WFN_EXAMPLES_PATH", 
-                                 config.count("BANETASK_WFN_EXAMPLES_PATH") ? config["BANETASK_WFN_EXAMPLES_PATH"] : "/usr/share/banetask/wfn_examples");
-    
-    std::string externalScriptsPath = EnvUtils::get("BANETASK_EXTERNAL_SCRIPTS_PATH", 
-                                     config.count("BANETASK_EXTERNAL_SCRIPTS_PATH") ? config["BANETASK_EXTERNAL_SCRIPTS_PATH"] : "/usr/bin");
-    
-    std::string taskPath = EnvUtils::get("BANETASK_TASK_PATH", 
-                           config.count("BANETASK_TASK_PATH") ? config["BANETASK_TASK_PATH"] : ".");
-    
-    std::string logPath = EnvUtils::get("BANETASK_LOG_PATH", 
-                          config.count("BANETASK_LOG_PATH") ? config["BANETASK_LOG_PATH"] : taskPath);
-    
-    std::string templatePath = EnvUtils::get("BANETASK_TEMPLATE_PATH", 
-                              config.count("BANETASK_TEMPLATE_PATH") ? config["BANETASK_TEMPLATE_PATH"] : "./conf/bt_templates");
     logger.display("╔═╗    ╔╗  ╔═╗  ╦╔═══╗╔══╦══╗╔═══╗╔═══╗╦ ╔══", Logger::ConsoleColor::CYAN);
     logger.display("║ ║   ╔╝╚╗ ║ ║  ║║       ║   ║   ║║    ║ ║  ", Logger::ConsoleColor::CYAN);
     logger.display("╠═╩═╗╔╩══╩╗║ ╚╗ ║║══╣    ║   ╠═══╣╚═══╗╠═╩═╗", Logger::ConsoleColor::CYAN);
@@ -81,14 +71,14 @@ void printUsage(const std::string& programName) {
     logger.display("");
     logger.display("environment variables (priority: environment variable > configuration file > default value):");
     logger.display("  $VARIABLES                      explain                   current value", Logger::ConsoleColor::GREEN);
-    logger.display("  BANETASK_SCRIPTS_PATH           command script path       " + scriptsPath + "");
-    logger.display("  BANETASK_WFN_EXAMPLES_PATH      Multiwfn example path     " + wfnExamplesPath + "");
-    logger.display("  BANETASK_EXTERNAL_SCRIPTS_PATH  external program path     " + externalScriptsPath + "");
     logger.display("  BANETASK_TASK_PATH              default task search path  " + taskPath + "");
     logger.display("  BANETASK_LOG_PATH               log output path           " + logPath + "");
     logger.display("  BANETASK_TEMPLATE_PATH          .bt file template path    " + templatePath + "");
+    logger.display("  BANETASK_OTHER_TEMPLATES_PATH   other prog template path  " + otherTemplatesPath + "");
+    logger.display("  BANETASK_WFN_EXAMPLES_PATH      Multiwfn example path     " + wfnExamplesPath + "");
+    logger.display("  BANETASK_SCRIPTS_PATH           command script path       " + scriptsPath + "");
+    logger.display("  BANETASK_EXTERNAL_SCRIPTS_PATH  external program path     " + externalScriptsPath + "");
     logger.display("");
-
 }
 
 void printVersion() {
@@ -394,17 +384,13 @@ void processTask(TaskInfo& task,
         logger.info("为ORCA任务 " + task.blockName + " 生成输入文件...");
         
         // 获取ORCA模板路径，优先使用环境变量，然后使用配置文件，最后使用默认值
-        std::string orcaTemplatesPath = EnvUtils::get("BANETASK_ORCA_TEMPLATES_PATH", 
-                                        config.count("BANETASK_ORCA_TEMPLATES_PATH") ? 
-                                        EnvUtils::expandVariables(config.at("BANETASK_ORCA_TEMPLATES_PATH")) : 
-                                        "/usr/share/banetask/orca_templates");
+        std::string orcaTemplatesPath = ConfigUtils::getConfigValue("BANETASK_ORCA_TEMPLATES_PATH", config);
         
         bool success = OrcaInputGenerator::createInput(
             task,
             geomData,
             taskOutputDir,
-            originalFileName,
-            orcaTemplatesPath
+            originalFileName
         );
         
         if (!success) {
@@ -512,10 +498,7 @@ void processTask(TaskInfo& task,
         logger.info("为其他程序任务 " + task.blockName + " 生成输入文件...");
         
         // 获取其他程序模板路径，优先使用环境变量，然后使用配置文件，最后使用默认值
-        std::string otherTemplatesPath = EnvUtils::get("BANETASK_OTHER_TEMPLATES_PATH", 
-                                        config.count("BANETASK_OTHER_TEMPLATES_PATH") ? 
-                                        EnvUtils::expandVariables(config.at("BANETASK_OTHER_TEMPLATES_PATH")) : 
-                                        "/usr/share/banetask/other_templates");
+        std::string otherTemplatesPath = ConfigUtils::getConfigValue("BANETASK_OTHER_TEMPLATES_PATH", config);
         
         bool success = OtherInputGenerator::createInput(
             task,
@@ -523,7 +506,8 @@ void processTask(TaskInfo& task,
             taskOutputDir,
             originalFileName,
             otherTemplatesPath,
-            taskFileData.defines  // 传递define变量映射
+            taskFileData.defines,  // 传递define变量映射
+            config  // 传递配置映射
         );
         
         if (!success) {
@@ -749,7 +733,8 @@ void processTaskFolder(const std::string& taskFilePath,
     }
     
     logger.debug("找到输入文件: " + inputFile);
-    
+    logger.display("Bane: Processing task " + taskFilePath, Logger::ConsoleColor::GREEN);
+
     // 获取原始文件名（不含路径和扩展名）
     std::string originalFileName = PathUtils::getBasename(inputFile);
     std::string originalFileExt = PathUtils::getExtension(originalFileName);
@@ -821,17 +806,11 @@ int main(int argc, char* argv[]) {
     logger.init(logFilePath, fileLogLevel, consoleLogLevel);
     logger.info("BaneTask 启动");
     
-    // 获取环境变量或使用默认值
-    std::string scriptsPath = EnvUtils::get("BANETASK_SCRIPTS_PATH", 
-                             config.count("BANETASK_SCRIPTS_PATH") ? config["BANETASK_SCRIPTS_PATH"] : "/usr/share/banetask/scripts");
-    std::string wfnExamplesPath = EnvUtils::get("BANETASK_WFN_EXAMPLES_PATH", 
-                                 config.count("BANETASK_WFN_EXAMPLES_PATH") ? config["BANETASK_WFN_EXAMPLES_PATH"] : "/usr/share/banetask/wfn_examples");
-    std::string externalScriptsPath = EnvUtils::get("BANETASK_EXTERNAL_SCRIPTS_PATH", 
-                                     config.count("BANETASK_EXTERNAL_SCRIPTS_PATH") ? config["BANETASK_EXTERNAL_SCRIPTS_PATH"] : "/usr/bin");
-    
-    // 获取模板目录配置
-    std::string templatePath = EnvUtils::get("BANETASK_TEMPLATE_PATH", 
-                              config.count("BANETASK_TEMPLATE_PATH") ? config["BANETASK_TEMPLATE_PATH"] : "./conf/bt_templates");
+    // 使用ConfigUtils统一获取配置值（优先级：环境变量 > 配置文件 > 默认值）
+    std::string scriptsPath = ConfigUtils::getConfigValue("BANETASK_SCRIPTS_PATH", config);
+    std::string wfnExamplesPath = ConfigUtils::getConfigValue("BANETASK_WFN_EXAMPLES_PATH", config);
+    std::string externalScriptsPath = ConfigUtils::getConfigValue("BANETASK_EXTERNAL_SCRIPTS_PATH", config);
+    std::string templatePath = ConfigUtils::getConfigValue("BANETASK_TEMPLATE_PATH", config);
     
     // 创建命令处理器
     CommandProcessor cmdProcessor(scriptsPath, wfnExamplesPath, externalScriptsPath);

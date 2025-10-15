@@ -2,45 +2,73 @@
 #define ORCA_INPUT_GENERATOR_H
 
 #include <string>
-#include <map>
 #include <vector>
 #include "core/TaskInfo.h"
 #include "core/GeometryProcessor.h"
-#include "input/BaseInputGenerator.h"
 
 /**
  * @class OrcaInputGenerator
  * @brief 生成ORCA输入文件的工具类
  * 
  * 此类用于生成ORCA量子化学计算软件的输入文件
- * 它基于模板文件和任务信息生成适合ORCA的输入格式
+ * 支持关键词展开、几何坐标处理和任务参数配置
  */
-class OrcaInputGenerator : public BaseInputGenerator {
+class OrcaInputGenerator {
 public:
     /**
      * 生成ORCA输入文件
-     * @param task 任务信息
+     * @param taskInfo 任务信息
      * @param geomData 几何数据
      * @param outputDir 输出目录
-     * @param originalFileName 原始文件名
-     * @param templatesDir 模板目录路径
+     * @param sourceBasename 源文件基础名称
+     * @param useGuess 是否使用波函数初猜
+     * @param guessTaskName 初猜任务名称
      * @return 成功返回true，失败返回false
      */
     static bool createInput(
-        const TaskInfo& task,
+        const TaskInfo& taskInfo,
         const GeometryData& geomData,
         const std::string& outputDir,
-        const std::string& originalFileName,
-        const std::string& templatesDir
+        const std::string& sourceBasename,
+        bool useGuess = false,
+        const std::string& guessTaskName = ""
     );
 
 private:
     /**
-     * 记录ORCA任务信息到配置文件
-     * @param taskPath 任务路径
-     * @param params 任务参数映射（包含用户定义和默认参数）
+     * 展开关键词集合（支持 {option1,option2,option3} 格式）
+     * @param keywords 原始关键词字符串
+     * @return 展开后的关键词列表
      */
-    static void recordOrcaTaskPath(const std::string& taskPath, const std::map<std::string, std::string>& params);
+    static std::vector<std::string> expandKeywordSets(const std::string& keywords);
+    
+    /**
+     * 获取关键词标识符（用于文件命名）
+     * @param originalKeywords 原始关键词
+     * @param expandedKeywords 展开后的关键词列表
+     * @return 标识符列表
+     */
+    static std::vector<std::string> getKeywordIdentifiers(
+        const std::string& originalKeywords, 
+        const std::vector<std::string>& expandedKeywords
+    );
+    
+    /**
+     * 检查并确保ORCA资源设定（%maxcore和%pal nprocs）
+     * @param extraKeywords 额外关键词内容
+     * @param nprocs 核数（输出参数）
+     * @param maxcore 内存（输出参数）
+     * @return 处理后的额外关键词内容
+     */
+    static std::string ensureOrcaResources(const std::string& extraKeywords, int& nprocs, int& maxcore);
+    
+    /**
+     * 生成.other_task文件
+     * @param outputDir 输出目录
+     * @param nprocs 核数
+     * @param maxcore 内存
+     */
+    static void createOtherTaskFile(const std::string& outputDir, int nprocs, int maxcore);
 };
 
 #endif // ORCA_INPUT_GENERATOR_H 

@@ -26,6 +26,7 @@ public:
      * @param originalFileName 原始文件名
      * @param templatesDir 模板目录路径
      * @param defines 来自bt文件的define变量映射
+     * @param config 配置映射
      * @return 成功返回true，失败返回false
      */
     static bool createInput(
@@ -34,7 +35,8 @@ public:
         const std::string& outputDir,
         const std::string& originalFileName,
         const std::string& templatesDir,
-        const std::map<std::string, std::string>& defines = {}
+        const std::map<std::string, std::string>& defines = {},
+        const std::map<std::string, std::string>& config = {}
     );
 
 private:
@@ -43,11 +45,13 @@ private:
      * 优先级：defines中的TEMPLATE_DIR > 配置的templatesDir > 默认路径
      * @param templatesDir 配置的模板目录
      * @param defines 来自bt文件的define变量映射
+     * @param config 配置映射
      * @return 实际使用的模板目录路径
      */
     static std::string resolveTemplateDir(
         const std::string& templatesDir,
-        const std::map<std::string, std::string>& defines
+        const std::map<std::string, std::string>& defines,
+        const std::map<std::string, std::string>& config = {}
     );
 
     /**

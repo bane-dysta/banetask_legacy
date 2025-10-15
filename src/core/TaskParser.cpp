@@ -283,7 +283,7 @@ TaskInfo TaskParser::parseTaskBlock(
             } else if (directiveType == "program") {
                 task.programType = directiveContent;
             } else if (directiveType == "extrakeywords") {
-                // 处理额外关键词，可能有多行，直到遇到end或下一个指令或任务块
+                // 处理额外关键词，可能有多行，直到遇到end exkwd或下一个任务块
                 std::stringstream extraKeywords;
                 bool isFirstLine = true;
                 size_t extraLine = endLine + 1;
@@ -298,17 +298,15 @@ TaskInfo TaskParser::parseTaskBlock(
                     std::string extraProcessedLine = lines[extraLine];  // 不使用processLine，保留空格和注释
                     std::string stripped = processLine(extraProcessedLine);
                     
-                    // 检查是否遇到end终止符
-                    if (stripped == "end") {
+                    // 检查是否遇到end exkwd终止符
+                    if (stripped == "end exkwd") {
                         break;
                     }
                     
-                    // 检查是否遇到新的指令或任务块
-                    if (!stripped.empty() && 
-                        (isTaskDirective(stripped) != "" || 
-                         isTaskBlockStart(stripped) != "")) {
+                    // 检查是否遇到新的任务块（在extrakeywords块内禁用%指令检查）
+                    if (!stripped.empty() && isTaskBlockStart(stripped) != "") {
                         Logger::getInstance().warning("Warning: extrakeywords block in task '" + task.blockName + 
-                                                   "' was not terminated with 'end'. Found new directive/task block instead.");
+                                                   "' was not terminated with 'end exkwd'. Found new task block instead.");
                         break;
                     }
                     
@@ -321,7 +319,7 @@ TaskInfo TaskParser::parseTaskBlock(
                 }
                 
                 task.extraKeywords = extraKeywords.str();
-                endLine = extraLine;  // 调整循环索引（包含end行）
+                endLine = extraLine;  // 调整循环索引（包含end exkwd行）
             } else if (directiveType == "preprocess") {
                 // 处理预处理命令，可能有多行，直到遇到下一个指令或任务块
                 size_t cmdLine = endLine + 1;
