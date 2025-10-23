@@ -41,6 +41,7 @@ void printUsage(const std::string& programName) {
     std::string logPath = ConfigUtils::getConfigValue("BANETASK_LOG_PATH", config);
     std::string templatePath = ConfigUtils::getConfigValue("BANETASK_TEMPLATE_PATH", config);
     std::string otherTemplatesPath = ConfigUtils::getConfigValue("BANETASK_OTHER_TEMPLATES_PATH", config);
+    std::string baneWfnPath = ConfigUtils::getConfigValue("BANETASK_BANEWFN_PATH", config);
     
     logger.display("╔═╗    ╔╗  ╔═╗  ╦╔═══╗╔══╦══╗╔═══╗╔═══╗╦ ╔══", Logger::ConsoleColor::CYAN);
     logger.display("║ ║   ╔╝╚╗ ║ ║  ║║       ║   ║   ║║    ║ ║  ", Logger::ConsoleColor::CYAN);
@@ -75,6 +76,7 @@ void printUsage(const std::string& programName) {
     logger.display("  BANETASK_TEMPLATE_PATH          .bt file template path    " + templatePath + "");
     logger.display("  BANETASK_OTHER_TEMPLATES_PATH   other prog template path  " + otherTemplatesPath + "");
     logger.display("  BANETASK_WFN_EXAMPLES_PATH      Multiwfn example path     " + wfnExamplesPath + "");
+    logger.display("  BANETASK_BANEWFN_PATH           BaneWFN script path       " + baneWfnPath + "");
     logger.display("  BANETASK_SCRIPTS_PATH           command script path       " + scriptsPath + "");
     logger.display("  BANETASK_EXTERNAL_SCRIPTS_PATH  external program path     " + externalScriptsPath + "");
     logger.display("");
