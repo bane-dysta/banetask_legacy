@@ -9,7 +9,7 @@ LIBS = -lbane -static-libgcc -static-libstdc++
 
 # 目录设置
 SRCDIR = src
-BUILDDIR = ../../build
+BUILDDIR = build
 OBJDIR = $(BUILDDIR)/baneov_obj
 
 # 源文件和目标文件
@@ -38,7 +38,7 @@ $(OBJDIR):
 # 清理
 clean:
 	rm -rf $(BUILDDIR)
-
+	rm -rf $(TARGET)
 # 重新编译
 rebuild: clean all
 

@@ -293,7 +293,7 @@ bool OrbConfigGenerator::generateConfig(const std::string& outputFile) {
         config.fileName2 = "";
         
         // 生成notes
-        const std::string& last3 = parsed.lastThreeChars;
+        /* const std::string& last3 = parsed.lastThreeChars; */
         const auto& fields = parsed.fields;
         std::string fieldN = fields.empty() ? "" : fields.back();
         
@@ -322,7 +322,7 @@ bool OrbConfigGenerator::generateConfig(const std::string& outputFile) {
 }
 
 std::string OrbConfigGenerator::generateNotes(const std::string& fileType,
-                                              const std::string& stateId,
+                                              const std::string& /* stateId */,
                                               const std::vector<std::string>& fields) {
     // Fukui函数
     if (fileType == "f+" || fileType == "Of+") {
@@ -347,7 +347,7 @@ std::string OrbConfigGenerator::generateNotes(const std::string& fileType,
 }
 
 std::string OrbConfigGenerator::generateOrbitalNotes(const std::string& orbitalType,
-                                                     const std::vector<std::string>& fields) {
+                                                     const std::vector<std::string>& /* fields */) {
     // 确定轨道标识
     std::string orbKey;
     if (orbitalType == "oH") {

@@ -10,6 +10,9 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# 设置输出目录
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+
 # 设置策略
 if(COMMAND cmake_policy)
   cmake_policy(SET CMP0003 NEW)
@@ -49,8 +52,6 @@ list(FILTER PROJECT_SOURCES EXCLUDE REGEX ".*banetask\\.cpp$")
 list(FILTER PROJECT_SOURCES EXCLUDE REGEX ".*btask\\.cpp$")
 # 排除banetrans.cpp，它也作为独立的可执行文件
 list(FILTER PROJECT_SOURCES EXCLUDE REGEX ".*banetrans\\.cpp$")
-# 排除baneov目录下的源文件，它们作为独立的可执行文件
-list(FILTER PROJECT_SOURCES EXCLUDE REGEX ".*baneov/.*\\.cpp$")
 
 # 查找线程库
 find_package(Threads REQUIRED)
@@ -92,35 +93,6 @@ else()
     target_link_libraries(btask PRIVATE banetask_lib Threads::Threads)
 endif()
 
-# baneov程序
-add_executable(baneov
-    src/baneov/src/main.cpp
-    src/baneov/src/orb_config_generator.cpp
-)
-
-# 设置baneov的包含目录
-target_include_directories(baneov PRIVATE 
-    ${PROJECT_SOURCE_DIR}/include
-    ${PROJECT_SOURCE_DIR}/lib/include
-)
-
-# 根据BUILD_STATIC选项决定baneov的链接方式
-if(BUILD_STATIC)
-    # 静态链接baneov
-    target_link_libraries(baneov PRIVATE 
-        -static 
-        -L${PROJECT_SOURCE_DIR}/lib/libbane
-        -lbane
-        -static-libgcc 
-        -static-libstdc++
-    )
-else()
-    # 动态链接baneov
-    target_link_libraries(baneov PRIVATE 
-        -L${PROJECT_SOURCE_DIR}/lib/libbane
-        -lbane
-    )
-endif()
 
 # banetrans转换程序已完成历史使命，不再编译
 # add_executable(banetrans ${PROJECT_SOURCE_DIR}/src/banetrans.cpp)
@@ -132,6 +104,9 @@ endif()
 # else()
 #     target_link_libraries(banetrans PRIVATE banetask_lib Threads::Threads)
 # endif()
+
+# 添加external子项目
+add_subdirectory(external)
 
 # 只有在开启测试时才构建测试部分
 if(BUILD_TESTING)
@@ -199,7 +174,6 @@ file(MAKE_DIRECTORY ${PROJECT_SOURCE_DIR}/include/utils)
 # 安装规则
 install(TARGETS banetask DESTINATION bin)
 install(TARGETS btask DESTINATION bin)
-install(TARGETS baneov DESTINATION bin)
 # install(TARGETS banetrans DESTINATION bin)
 
 # 安装配置目录下的所有内容
