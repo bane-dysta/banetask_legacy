@@ -34,6 +34,7 @@ public:
      * @param rootName The name of the parent directory (for placeholder substitution).
      * @param originName The original base name of the input structure file (for placeholder substitution).
      * @param hasArchive Whether this task has archive information that needs to be processed.
+     * @param archiveProperties The list of archive properties (e.g., soc, freq, tddft).
      */
     void parseAndWriteCommands(const std::vector<std::string>& preCommands,
                                const std::vector<std::string>& postCommands,
@@ -41,7 +42,8 @@ public:
                                const std::string& taskName,
                                const std::string& rootName,
                                const std::string& originName,
-                               bool hasArchive = false);
+                               bool hasArchive = false,
+                               const std::vector<std::string>& archiveProperties = {});
 
 private:
     // Type alias for command handler functions
@@ -86,6 +88,7 @@ private:
     std::vector<std::string> parseCopy(const std::string& content);
     std::vector<std::string> parseBanewfn(const std::string& content);
     std::vector<std::string> parseAnalysis(const std::string& content);
+    std::vector<std::string> parseBenv(const std::string& content);
     std::vector<std::string> defaultHandler(const std::string& command); // Handles plain commands
 
     /**

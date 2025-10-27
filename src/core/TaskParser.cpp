@@ -406,6 +406,44 @@ TaskInfo TaskParser::parseTaskBlock(
                     }
                 }
                 endLine = archiveLine - 1;  // 调整循环索引
+            } else if (directiveType == "control") {
+                // 处理控制字段，解析 totcore 和 totmem
+                size_t controlLine = endLine + 1;
+                for (; controlLine < lines.size(); ++controlLine) {
+                    std::string controlProcessedLine = processLine(lines[controlLine]);
+                    
+                    if (controlProcessedLine.empty() || 
+                        isTaskDirective(controlProcessedLine) != "" || 
+                        isTaskBlockStart(controlProcessedLine) != "") {
+                        break;
+                    }
+                    
+                    // 解析 totcore
+                    if (controlProcessedLine.find("totcore") == 0) {
+                        auto parts = StringUtils::split(controlProcessedLine, ' ');
+                        if (parts.size() > 1) {
+                            try {
+                                task.totcore = std::stoi(parts[1]);
+                                task.hasControl = true;
+                            } catch (const std::exception& e) {
+                                // 忽略转换错误
+                            }
+                        }
+                    }
+                    // 解析 totmem
+                    else if (controlProcessedLine.find("totmem") == 0) {
+                        auto parts = StringUtils::split(controlProcessedLine, ' ');
+                        if (parts.size() > 1) {
+                            try {
+                                task.totmem = std::stoi(parts[1]);
+                                task.hasControl = true;
+                            } catch (const std::exception& e) {
+                                // 忽略转换错误
+                            }
+                        }
+                    }
+                }
+                endLine = controlLine - 1;  // 调整循环索引
             }
         }
     }

@@ -209,12 +209,6 @@ std::string Archive::generateJsonFile(const std::string& outputDir) {
     }
 }
 
-// 此方法保留在头文件中，但在此实现中不使用，保留以兼容接口
-bool Archive::processBaneJS(const std::string& jsonFilePath) {
-    auto& logger = Logger::getInstance();
-    logger.debug("processBaneJS方法已弃用，归档数据只准备传递文件，不执行实际归档操作");
-    return true;
-}
 
 bool Archive::execute(const std::string& outputDir, const std::string& originalFileName) {
     auto& logger = Logger::getInstance();
@@ -239,7 +233,6 @@ bool Archive::execute(const std::string& outputDir, const std::string& originalF
     }
     
     logger.info("已准备归档传递文件: " + jsonFilePath);
-    // 不再调用processBaneJS，归档数据由后续过程处理
     
     return true;
 }

@@ -401,13 +401,15 @@ void list_vars(const std::vector<std::string>& args) {
     }
 }
 
-// 查询变量（支持通配符）
+// 查询变量（支持通配符和键值对匹配）
 void grep_vars(const std::vector<std::string>& args) {
-    std::string pattern, file;
+    std::string pattern, file, value_pattern;
     
     for (size_t i = 0; i < args.size(); ++i) {
         if ((args[i] == "--file" || args[i] == "-f") && i + 1 < args.size()) {
             file = args[++i];
+        } else if ((args[i] == "--value" || args[i] == "-v") && i + 1 < args.size()) {
+            value_pattern = args[++i];
         } else if (pattern.empty()) {
             pattern = args[i];
         }
@@ -437,12 +439,22 @@ void grep_vars(const std::vector<std::string>& args) {
     
     if (is_temp) fs::remove(actual_file);
     
-    // 转换通配符为正则表达式
+    // 转换键模式通配符为正则表达式
     std::string regex_pattern = wildcard_to_regex(pattern);
-    std::regex re(regex_pattern);
+    std::regex key_re(regex_pattern);
+    
+    // 转换值模式通配符为正则表达式（如果指定了值模式）
+    std::regex value_re;
+    if (!value_pattern.empty()) {
+        std::string value_regex_pattern = wildcard_to_regex(value_pattern);
+        value_re = std::regex(value_regex_pattern);
+    }
     
     for (const auto& pair : results) {
-        if (std::regex_match(pair.first, re)) {
+        bool key_matches = std::regex_match(pair.first, key_re);
+        bool value_matches = value_pattern.empty() || std::regex_match(pair.second, value_re);
+        
+        if (key_matches && value_matches) {
             std::cout << pair.first << "=" << pair.second << std::endl;
         }
     }
@@ -661,8 +673,9 @@ void show_help() {
   var list [--file <file>]
       列出所有变量（格式: key=value）
       
-  var grep <pattern> [--file <file>]
+  var grep <pattern> [--value <value_pattern>] [--file <file>]
       查询匹配的变量（支持通配符，用[]代替*）
+      支持键值对匹配，使用 --value 指定值模式
       
   var csv --region [pattern] [--file <file>] [--output <o>]
       导出region模式的CSV（region为行，字段为列）
@@ -673,7 +686,7 @@ void show_help() {
 选项:
   --file, -f    指定YAML文件路径
   --output, -o  指定输出CSV文件路径
-  --value       指定要写入的值
+  --value       指定要写入的值（write命令）或值匹配模式（grep命令）
   --exec        指定要执行的命令
   --region, -r  导出region模式CSV（可选接模式参数）
   --normal, -n  导出普通变量CSV（可选接模式参数）
@@ -694,6 +707,7 @@ void show_help() {
   var list --file ../var.yaml
   var grep a[] --file ../var.yaml
   var grep region[]:a[] --file ../var.yaml
+  var grep ISC_properties[]:T[]:needs_kisc_calculation --value true --file soc.yaml
   
   # .bt文件读取示例
   var read "define[0].func" --file SO4_TM.bt

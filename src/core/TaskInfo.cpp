@@ -16,7 +16,10 @@ TaskInfo::TaskInfo() :
     smiles(""),
     filePath(""),
     strucId(""),
-    orcaBlock("") {
+    orcaBlock(""),
+    totcore(0),
+    totmem(0),
+    hasControl(false) {
 }
 
 TaskInfo::~TaskInfo() {
@@ -33,7 +36,10 @@ TaskInfo::TaskInfo(const std::string& name, const std::string& program) :
     smiles(""),
     filePath(""),
     strucId(""),
-    orcaBlock("") {
+    orcaBlock(""),
+    totcore(0),
+    totmem(0),
+    hasControl(false) {
 }
 
 TaskInfo::TaskInfo(const TaskInfo& other) :
@@ -52,7 +58,10 @@ TaskInfo::TaskInfo(const TaskInfo& other) :
     filePath(other.filePath),
     strucId(other.strucId),
     archiveProperties(other.archiveProperties),
-    orcaBlock(other.orcaBlock) {
+    orcaBlock(other.orcaBlock),
+    totcore(other.totcore),
+    totmem(other.totmem),
+    hasControl(other.hasControl) {
 }
 
 TaskInfo& TaskInfo::operator=(const TaskInfo& other) {
@@ -73,6 +82,9 @@ TaskInfo& TaskInfo::operator=(const TaskInfo& other) {
         strucId = other.strucId;
         archiveProperties = other.archiveProperties;
         orcaBlock = other.orcaBlock;
+        totcore = other.totcore;
+        totmem = other.totmem;
+        hasControl = other.hasControl;
     }
     return *this;
 }

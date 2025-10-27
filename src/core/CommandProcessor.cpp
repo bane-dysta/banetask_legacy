@@ -2,6 +2,8 @@
 #include "Logger.h"
 #include "utils/StringUtils.h"
 #include "utils/PathUtils.h"
+#include "utils/ConfigUtils.h"
+#include "utils/EnvUtils.h"
 #include <fstream>
 #include <sstream>
 #include <iostream> // For error logging
@@ -20,9 +22,9 @@ CommandProcessor::CommandProcessor(std::string scriptsPath, std::string wfnExamp
     // in parseAndWriteCommands based on which list the command came from.
     commandDispatch_["multiwfn"] = [this](const std::string& c){ return parseMultiwfn(c); };
     commandDispatch_["copy"] = [this](const std::string& c){ return parseCopy(c); };
-    commandDispatch_["cp"] = [this](const std::string& c){ return parseCopy(c); }; // Alias
     commandDispatch_["banewfn"] = [this](const std::string& c){ return parseBanewfn(c); };
     commandDispatch_["analysis"] = [this](const std::string& c){ return parseAnalysis(c); };
+    commandDispatch_["benv"] = [this](const std::string& c){ return parseBenv(c); };
     // defaultHandler is called when no key matches
 }
 
@@ -107,7 +109,8 @@ void CommandProcessor::parseAndWriteCommands(const std::vector<std::string>& pre
                                            const std::string& taskName,
                                            const std::string& rootName,
                                            const std::string& originName,
-                                           bool hasArchive)
+                                           bool hasArchive,
+                                           const std::vector<std::string>& archiveProperties)
 {
      if (!PathUtils::directoryExists(outputDir)) {
         if (!PathUtils::createDirectory(outputDir, true)) {
@@ -128,16 +131,37 @@ void CommandProcessor::parseAndWriteCommands(const std::vector<std::string>& pre
         processedPostCmds.insert(processedPostCmds.end(), cmds.begin(), cmds.end());
     }
     
-    // 如果有归档信息，添加归档命令
-    if (hasArchive) {
-        // 添加归档相关命令到 processedPostCmds
-        processedPostCmds.push_back("# 创建归档目录");
-        processedPostCmds.push_back("mkdir -p ../Results/Archive");
+    // 检查归档属性，决定添加什么样的归档命令
+    if (hasArchive && !archiveProperties.empty()) {
+        // 检查是否包含soc属性
+        bool hasSoc = false;
+        bool hasOtherArchive = false;
+        for (const auto& prop : archiveProperties) {
+            if (prop == "soc") {
+                hasSoc = true;
+            } else {
+                hasOtherArchive = true;
+            }
+        }
         
-        // 构建归档命令，替换占位符
-        std::string archiveCmd = "banejs --archive " + taskName + "_archive.json -p ../Results/Archive " + taskName + "_" + originName + ".json";
-        processedPostCmds.push_back("# 执行归档");
-        processedPostCmds.push_back(archiveCmd);
+        // 如果有soc属性，添加soc命令
+        if (hasSoc) {
+            std::string inputName = taskName + "_" + originName;
+            processedPostCmds.push_back("# 执行SOC归档");
+            std::string socCmd = "banejs --soc \"" + inputName + ".dat\"";
+            processedPostCmds.push_back(socCmd);
+        }
+        
+        // 如果有其他归档属性，添加常规归档命令
+        if (hasOtherArchive) {
+            processedPostCmds.push_back("# 创建归档目录");
+            processedPostCmds.push_back("mkdir -p ../Results/Archive");
+            
+            // 构建归档命令，替换占位符
+            std::string archiveCmd = "banejs --archive " + taskName + "_archive.json -p ../Results/Archive " + taskName + "_" + originName + ".json --shortcut";
+            processedPostCmds.push_back("# 执行归档");
+            processedPostCmds.push_back(archiveCmd);
+        }
     }
 
     if (!processedPreCmds.empty()) {
@@ -387,6 +411,94 @@ std::vector<std::string> CommandProcessor::parseAnalysis(const std::string& cont
     return commands;
 }
 
+std::vector<std::string> CommandProcessor::parseBenv(const std::string& content) {
+    std::vector<std::string> commands;
+    
+    std::string trimmedContent = StringUtils::strip(content);
+    if (trimmedContent.empty()) {
+        Logger::getInstance().warning("benv命令需要指定环境配置文件名称");
+        return commands;
+    }
+    
+    // 第一个参数是环境配置文件名称
+    std::vector<std::string> parts = StringUtils::split(trimmedContent, ' ');
+    std::string envName = StringUtils::strip(parts[0]);
+    
+    // 获取环境配置文件路径
+    std::map<std::string, std::string> config = ConfigUtils::readConfigFile("banetask.conf");
+    std::string envConfPath = ConfigUtils::getConfigValue("BANETASK_ENVCONF_PATH", config);
+    
+    // 如果路径包含波浪号，需要展开
+    if (!envConfPath.empty() && envConfPath[0] == '~') {
+        std::string homeDir = EnvUtils::getHomeDir();
+        if (!homeDir.empty()) {
+            envConfPath = PathUtils::joinPath(homeDir, envConfPath.substr(1));
+        }
+    }
+    
+    // 构建配置文件路径
+    std::string configFile = PathUtils::joinPath(envConfPath, envName + ".conf");
+    
+    Logger::getInstance().debug("查找环境配置文件: " + configFile);
+    
+    // 读取配置文件
+    std::string configContent;
+    if (!PathUtils::fileExists(configFile)) {
+        Logger::getInstance().warning("环境配置文件不存在: " + configFile);
+        return commands;
+    }
+    
+    if (!PathUtils::readFileToString(configFile, configContent)) {
+        Logger::getInstance().warning("无法读取环境配置文件: " + configFile);
+        return commands;
+    }
+    
+    // 解析配置文件内容（简单解析 KEY=VALUE 格式）
+    std::map<std::string, std::string> envConfig;
+    std::vector<std::string> lines = StringUtils::split(configContent, '\n');
+    
+    for (const auto& line : lines) {
+        std::string trimmedLine = StringUtils::strip(line);
+        // 跳过空行和注释行
+        if (trimmedLine.empty() || trimmedLine[0] == '#') {
+            continue;
+        }
+        
+        // 查找等号位置
+        size_t equalPos = trimmedLine.find('=');
+        if (equalPos != std::string::npos && equalPos > 0) {
+            std::string key = StringUtils::strip(trimmedLine.substr(0, equalPos));
+            std::string value = StringUtils::strip(trimmedLine.substr(equalPos + 1));
+            envConfig[key] = value;
+        }
+    }
+    
+    // 获取ENV_SETUP的内容
+    if (envConfig.count("ENV_SETUP") == 0) {
+        Logger::getInstance().warning("环境配置文件中未找到ENV_SETUP设置: " + configFile);
+        return commands;
+    }
+    
+    std::string envSetup = envConfig.at("ENV_SETUP");
+    
+    // 去掉首尾的单引号或双引号
+    if ((envSetup.front() == '\'' && envSetup.back() == '\'') ||
+        (envSetup.front() == '"' && envSetup.back() == '"')) {
+        envSetup = envSetup.substr(1, envSetup.length() - 2);
+    }
+    
+    // 将ENV_SETUP的内容添加到命令列表
+    // 支持多行，按分号或换行符分割
+    std::vector<std::string> envLines = StringUtils::split(envSetup, ';');
+    for (const auto& line : envLines) {
+        std::string trimmedLine = StringUtils::strip(line);
+        if (!trimmedLine.empty()) {
+            commands.push_back(trimmedLine);
+        }
+    }
+    
+    return commands;
+}
 
 std::vector<std::string> CommandProcessor::defaultHandler(const std::string& command) {
      std::string trimmedCommand = StringUtils::strip(command);

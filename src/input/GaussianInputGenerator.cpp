@@ -52,7 +52,15 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
         }
 
         try {
-            // 1. 写入 Link 0 命令 (%chk)
+            // 1. 如果指定了%control，在最开头写入%nproc和%mem
+            if (taskInfo.hasControl && taskInfo.totcore > 0) {
+                gjfFile << "%nproc=" << taskInfo.totcore << "\n";
+            }
+            if (taskInfo.hasControl && taskInfo.totmem > 0) {
+                gjfFile << "%mem=" << taskInfo.totmem << "MB\n";
+            }
+
+            // 2. 指定检查点文件
             gjfFile << "%chk=" << PathUtils::getBasename(chkPath) << "\n"; // 只写入文件名
 
             // 如果使用波函数初猜，添加%oldchk行
@@ -62,7 +70,7 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
                 gjfFile << "%oldchk=" << oldChkPath << "\n";
             }
 
-            // 2. 写入计算关键词 (处理 [taskname] 占位符)
+            // 3. 写入计算关键词 (处理 [taskname] 占位符)
             std::string processedKeyword = StringUtils::replace(currentKeyword, "[taskname]", taskInfo.blockName);
 
             // 如果使用波函数初猜，添加guess=read关键词
@@ -76,10 +84,10 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
 
             gjfFile << "# " << processedKeyword << "\n\n"; // Gaussian 输入需要 # 开头
 
-            // 3. 写入任务标题 (Block Name)
+            // 4. 写入任务标题 (Block Name)
             gjfFile << taskInfo.blockName << "\n\n";
 
-            // 4. 写入电荷和自旋多重度
+            // 5. 写入电荷和自旋多重度
             // 应用modValues中的修改到电荷和自旋多重度
             int charge, spinMultiplicity;
             taskInfo.applyModValuesAndLog(
@@ -91,7 +99,7 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
             
             gjfFile << charge << " " << spinMultiplicity << "\n";
 
-            // 5. 写入几何坐标
+            // 6. 写入几何坐标
             for (const auto& coordLine : geomData.coordinates) {
                 // 检查坐标行的格式
                 // 可能的格式：

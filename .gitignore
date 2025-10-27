@@ -2,3 +2,4 @@ build/*
 *.sh
 */abort/*
 *.a
+test/*

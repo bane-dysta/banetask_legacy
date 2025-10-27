@@ -21,7 +21,7 @@ add_executable(baneov ${SOURCES})
 # 包含目录
 target_include_directories(baneov PRIVATE ${BANE_INCLUDE_DIR})
 
-# 链接库
+# 链接库 tips:gcc8.5 要加-lstdc++fs
 target_link_libraries(baneov PRIVATE ${BANE_LIB})
 
 # 设置输出目录

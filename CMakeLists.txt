@@ -199,12 +199,15 @@ install(CODE "execute_process(COMMAND ln -sf /usr/share/banetask/scripts $ENV{HO
 
 # 生成默认配置文件（如果需要）
 set(CONFIG_CONTENT "# BaneTask配置文件
+BANETASK_LOG_LEVEL=DEBUG
 BANETASK_BASE_PATH=$HOME/scripts/bin
 BANETASK_SCRIPTS_PATH=/home/bane/scripts/programs/banetask2/conf/scripts
 BANETASK_WFN_EXAMPLES_PATH=/home/bane/scripts/programs/banetask2/conf/multiwfn_templates
 BANETASK_ORCA_TEMPLATES_PATH=/home/bane/scripts/programs/banetask2/conf/orca_templates
 BANETASK_OTHER_TEMPLATES_PATH=/home/bane/scripts/programs/banetask2/conf/other_templates
+BANETASK_BANEWFN_PATH=/home/bane/scripts/programs/banetask2/conf/banewfn
 BANETASK_EXTERNAL_SCRIPTS_PATH=/home/bane/scripts/programs/banetask2/conf/external
+BANETASK_ENVCONF_PATH=/home/bane/scripts/programs/banetask2/conf/envs
 
 BANETASK_TASK_PATH=$HOME/AutoCalc/tasks
 BANETASK_LOG_PATH=$HOME/AutoCalc/tasks
@@ -213,5 +216,5 @@ BANETASK_LOG_PATH=$HOME/AutoCalc/tasks
 BANETASK_TEMPLATE_PATH=/home/bane/scripts/programs/banetask2/conf/bt_templates
 
 ")
-file(WRITE "${PROJECT_BINARY_DIR}/banetask.conf" ${CONFIG_CONTENT})
+file(WRITE "${PROJECT_BINARY_DIR}/bin/banetask.conf" ${CONFIG_CONTENT})
 # install(FILES "${PROJECT_BINARY_DIR}/banetask.conf" DESTINATION /etc/banetask) 

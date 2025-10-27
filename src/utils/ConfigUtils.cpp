@@ -13,7 +13,7 @@ const std::string DefaultConfig::TASK_PATH = ".";
 const std::string DefaultConfig::LOG_PATH = ".";  // 默认使用TASK_PATH
 const std::string DefaultConfig::TEMPLATE_PATH = "~/.banetask/bt_templates";
 const std::string DefaultConfig::OTHER_TEMPLATES_PATH = "~/.banetask/other_templates";
-const std::string DefaultConfig::ORCA_TEMPLATES_PATH = "~/.banetask/orca_templates";
+const std::string DefaultConfig::ENVCONF_PATH = "~/.banetask/envs";
 
 std::string DefaultConfig::getDefaultValue(const std::string& key) {
     if (key == "BANETASK_SCRIPTS_PATH") return SCRIPTS_PATH;
@@ -23,7 +23,7 @@ std::string DefaultConfig::getDefaultValue(const std::string& key) {
     if (key == "BANETASK_LOG_PATH") return LOG_PATH;
     if (key == "BANETASK_TEMPLATE_PATH") return TEMPLATE_PATH;
     if (key == "BANETASK_OTHER_TEMPLATES_PATH") return OTHER_TEMPLATES_PATH;
-    if (key == "BANETASK_ORCA_TEMPLATES_PATH") return ORCA_TEMPLATES_PATH;
+    if (key == "BANETASK_ENVCONF_PATH") return ENVCONF_PATH;
     return "";
 }
 

@@ -20,7 +20,7 @@ struct DefaultConfig {
     static const std::string LOG_PATH;
     static const std::string TEMPLATE_PATH;
     static const std::string OTHER_TEMPLATES_PATH;
-    static const std::string ORCA_TEMPLATES_PATH;
+    static const std::string ENVCONF_PATH;
     
     /**
      * 获取指定配置项的默认值

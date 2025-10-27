@@ -65,6 +65,25 @@ bool OtherInputGenerator::createInput(
             }
         }
         
+        // 如果指定了%control，覆盖模板中的 nprocs、memory 和 maxcore
+        if (task.hasControl) {
+            if (task.totcore > 0) {
+                params["nprocs"] = std::to_string(task.totcore);
+                logger.debug("覆盖 nprocs=" + params["nprocs"]);
+            }
+            if (task.totmem > 0) {
+                params["memory"] = std::to_string(task.totmem);
+                logger.debug("覆盖 memory=" + params["memory"]);
+                
+                // maxcore = totmem / totcore (取整)
+                if (task.totcore > 0) {
+                    int maxcore = task.totmem / task.totcore;
+                    params["maxcore"] = std::to_string(maxcore);
+                    logger.debug("覆盖 maxcore=" + params["maxcore"]);
+                }
+            }
+        }
+        
         // 创建XYZ文件
         std::string baseName = task.blockName + "_" + originalFileName;
         std::string xyzFile = BaseInputGenerator::createXyzFile(geomData, outputDir, baseName, 

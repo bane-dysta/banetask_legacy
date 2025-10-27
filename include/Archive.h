@@ -73,14 +73,6 @@ public:
      */
     std::string generateJsonFile(const std::string& outputDir);
     
-    /**
-     * 此方法已弃用，仅保留接口兼容性
-     * 实际的归档处理应在量子化学计算完成后由外部程序执行
-     * @param jsonFilePath JSON文件路径
-     * @return 总是返回true
-     * @deprecated 此方法在当前实现中不执行实际操作
-     */
-    bool processBaneJS(const std::string& jsonFilePath);
     
     /**
      * 执行归档信息收集和JSON文件生成过程

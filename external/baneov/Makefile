@@ -5,6 +5,7 @@ CXX = g++
 CXXFLAGS = -std=c++17 -Wall -Wextra -static
 INCLUDES = -I../../lib/include
 LDFLAGS = -L../../lib/libbane -static
+# gcc8.5 要加-lstdc++fs
 LIBS = -lbane -static-libgcc -static-libstdc++
 
 # 目录设置

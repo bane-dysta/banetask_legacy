@@ -11,6 +11,7 @@
 #include "input/OtherInputGenerator.h"
 #include "core/CommandProcessor.h"
 #include "core/GeometryProcessor.h"
+#include "core/WorkflowProcesser.h"
 #include "utils/StringUtils.h"
 #include "utils/PathUtils.h"
 #include "utils/EnvUtils.h"
@@ -42,6 +43,7 @@ void printUsage(const std::string& programName) {
     std::string templatePath = ConfigUtils::getConfigValue("BANETASK_TEMPLATE_PATH", config);
     std::string otherTemplatesPath = ConfigUtils::getConfigValue("BANETASK_OTHER_TEMPLATES_PATH", config);
     std::string baneWfnPath = ConfigUtils::getConfigValue("BANETASK_BANEWFN_PATH", config);
+    std::string envConfPath = ConfigUtils::getConfigValue("BANETASK_ENVCONF_PATH", config);
     
     logger.display("╔═╗    ╔╗  ╔═╗  ╦╔═══╗╔══╦══╗╔═══╗╔═══╗╦ ╔══", Logger::ConsoleColor::CYAN);
     logger.display("║ ║   ╔╝╚╗ ║ ║  ║║       ║   ║   ║║    ║ ║  ", Logger::ConsoleColor::CYAN);
@@ -79,6 +81,7 @@ void printUsage(const std::string& programName) {
     logger.display("  BANETASK_BANEWFN_PATH           BaneWFN script path       " + baneWfnPath + "");
     logger.display("  BANETASK_SCRIPTS_PATH           command script path       " + scriptsPath + "");
     logger.display("  BANETASK_EXTERNAL_SCRIPTS_PATH  external program path     " + externalScriptsPath + "");
+    logger.display("  BANETASK_ENVCONF_PATH           environment config path   " + envConfPath + "");
     logger.display("");
 }
 
@@ -347,8 +350,17 @@ void processTask(TaskInfo& task,
                     task.blockName,
                     PathUtils::getBasename(taskDir),
                     originalFileName,
-                    !task.archiveProperties.empty() || !task.strucId.empty()
+                    !task.archiveProperties.empty() || !task.strucId.empty(),
+                    task.archiveProperties
                 );
+            }
+            
+            // 生成 workflow 文件
+            logger.info("为ORCA任务 " + task.blockName + " 生成workflow文件...");
+            if (WorkflowProcesser::generateWorkflow(task, taskOutputDir, taskFileData.defines, config)) {
+                logger.info("Workflow文件生成成功");
+            } else {
+                logger.warning("Workflow文件生成失败");
             }
             
             // 更新任务标题为带引号（表示已处理）
@@ -384,9 +396,6 @@ void processTask(TaskInfo& task,
         // 生成ORCA输入文件
         logger.info("为ORCA任务 " + task.blockName + " 生成输入文件...");
         
-        // 获取ORCA模板路径，优先使用环境变量，然后使用配置文件，最后使用默认值
-        std::string orcaTemplatesPath = ConfigUtils::getConfigValue("BANETASK_ORCA_TEMPLATES_PATH", config);
-        
         bool success = OrcaInputGenerator::createInput(
             task,
             geomData,
@@ -409,8 +418,17 @@ void processTask(TaskInfo& task,
                 task.blockName,
                 PathUtils::getBasename(taskDir),
                 originalFileName,
-                !task.archiveProperties.empty() || !task.strucId.empty()
+                !task.archiveProperties.empty() || !task.strucId.empty(),
+                task.archiveProperties
             );
+        }
+        
+        // 生成 workflow 文件
+        logger.info("为ORCA任务 " + task.blockName + " 生成workflow文件...");
+        if (WorkflowProcesser::generateWorkflow(task, taskOutputDir, taskFileData.defines, config)) {
+            logger.info("Workflow文件生成成功");
+        } else {
+            logger.warning("Workflow文件生成失败");
         }
         
         // 更新任务标题为带引号（表示已处理）
@@ -461,8 +479,17 @@ void processTask(TaskInfo& task,
                     task.blockName,
                     PathUtils::getBasename(taskDir),
                     originalFileName,
-                    !task.archiveProperties.empty() || !task.strucId.empty()
+                    !task.archiveProperties.empty() || !task.strucId.empty(),
+                    task.archiveProperties
                 );
+            }
+            
+            // 生成 workflow 文件
+            logger.info("为其他程序任务 " + task.blockName + " 生成workflow文件...");
+            if (WorkflowProcesser::generateWorkflow(task, taskOutputDir, taskFileData.defines, config)) {
+                logger.info("Workflow文件生成成功");
+            } else {
+                logger.warning("Workflow文件生成失败");
             }
             
             // 更新任务标题为带引号（表示已处理）
@@ -526,8 +553,17 @@ void processTask(TaskInfo& task,
                 task.blockName,
                 PathUtils::getBasename(taskDir),
                 originalFileName,
-                !task.archiveProperties.empty() || !task.strucId.empty()
+                !task.archiveProperties.empty() || !task.strucId.empty(),
+                task.archiveProperties
             );
+        }
+        
+        // 生成 workflow 文件
+        logger.info("为其他程序任务 " + task.blockName + " 生成workflow文件...");
+        if (WorkflowProcesser::generateWorkflow(task, taskOutputDir, taskFileData.defines, config)) {
+            logger.info("Workflow文件生成成功");
+        } else {
+            logger.warning("Workflow文件生成失败");
         }
         
         // 更新任务标题为带引号（表示已处理）
@@ -580,8 +616,17 @@ void processTask(TaskInfo& task,
                 task.blockName,
                 PathUtils::getBasename(taskDir),
                 originalFileName,
-                !task.archiveProperties.empty() || !task.strucId.empty()
+                !task.archiveProperties.empty() || !task.strucId.empty(),
+                task.archiveProperties
             );
+        }
+        
+        // 生成 workflow 文件
+        logger.info("为任务 " + task.blockName + " 生成workflow文件...");
+        if (WorkflowProcesser::generateWorkflow(task, taskOutputDir, taskFileData.defines, config)) {
+            logger.info("Workflow文件生成成功");
+        } else {
+            logger.warning("Workflow文件生成失败");
         }
         
         // 更新任务标题为带引号（表示已处理）
@@ -657,8 +702,17 @@ void processTask(TaskInfo& task,
             task.blockName,
             PathUtils::getBasename(taskDir),
             originalFileName,
-            !task.archiveProperties.empty() || !task.strucId.empty()
+            !task.archiveProperties.empty() || !task.strucId.empty(),
+            task.archiveProperties
         );
+    }
+    
+    // 生成 workflow 文件
+    logger.info("为任务 " + task.blockName + " 生成workflow文件...");
+    if (WorkflowProcesser::generateWorkflow(task, taskOutputDir, taskFileData.defines, config)) {
+        logger.info("Workflow文件生成成功");
+    } else {
+        logger.warning("Workflow文件生成失败");
     }
     
     // 更新任务标题为带引号（表示已处理）

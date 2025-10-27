@@ -33,9 +33,10 @@ endif()
 add_subdirectory(baneov)
 add_subdirectory(ofakeg)
 add_subdirectory(var)
+add_subdirectory(banewfn)
 
 # 创建安装目标
-install(TARGETS baneov ofakeg var
+install(TARGETS baneov ofakeg var banewfn
     RUNTIME DESTINATION bin
     COMPONENT external_tools
 )

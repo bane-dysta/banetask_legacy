@@ -41,6 +41,11 @@ public:
     // ORCA特定字段
     std::string orcaBlock;                   // ORCA块内容
     
+    // 资源控制字段
+    int totcore;                             // 总核心数
+    int totmem;                              // 总内存(MB)
+    bool hasControl;                          // 是否有%control字段
+    
     /**
      * 默认构造函数
      */

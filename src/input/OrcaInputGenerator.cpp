@@ -60,6 +60,22 @@ bool OrcaInputGenerator::createInput(
             // 2. 检查并确保ORCA资源设定
             int nprocs = 32;  // 默认核数
             int maxcore = 3000;  // 默认内存(MB)
+            
+            // 如果指定了%control，设置资源
+            if (taskInfo.hasControl) {
+                if (taskInfo.totcore > 0) {
+                    nprocs = taskInfo.totcore;
+                }
+                if (taskInfo.totmem > 0) {
+                    // maxcore = totmem/totcore (取整)
+                    if (taskInfo.totcore > 0) {
+                        maxcore = taskInfo.totmem / taskInfo.totcore;
+                    } else {
+                        maxcore = taskInfo.totmem;
+                    }
+                }
+            }
+            
             std::string processedExtraKeyword = ensureOrcaResources(taskInfo.extraKeywords, nprocs, maxcore);
             
             // 写入处理后的额外关键词
@@ -140,6 +156,22 @@ bool OrcaInputGenerator::createInput(
     if (success) {
         int nprocs = 32;
         int maxcore = 3000;
+        
+        // 如果指定了%control，设置资源
+        if (taskInfo.hasControl) {
+            if (taskInfo.totcore > 0) {
+                nprocs = taskInfo.totcore;
+            }
+            if (taskInfo.totmem > 0) {
+                // maxcore = totmem/totcore (取整)
+                if (taskInfo.totcore > 0) {
+                    maxcore = taskInfo.totmem / taskInfo.totcore;
+                } else {
+                    maxcore = taskInfo.totmem;
+                }
+            }
+        }
+        
         ensureOrcaResources(taskInfo.extraKeywords, nprocs, maxcore);
         createOtherTaskFile(outputDir, nprocs, maxcore);
     }
