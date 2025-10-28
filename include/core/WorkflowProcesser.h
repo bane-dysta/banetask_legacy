@@ -40,6 +40,13 @@ public:
         const std::map<std::string, std::string>& config
     );
 
+    /**
+     * 解析环境配置文件
+     * @param confPath 配置文件路径
+     * @return 配置键值对映射
+     */
+    static std::map<std::string, std::string> parseConfFile(const std::string& confPath);
+
 private:
     /**
      * 获取程序对应的环境配置文件路径
@@ -55,13 +62,6 @@ private:
         const std::map<std::string, std::string>& config,
         std::string& otherProgram
     );
-    
-    /**
-     * 解析环境配置文件
-     * @param confPath 配置文件路径
-     * @return 配置键值对映射
-     */
-    static std::map<std::string, std::string> parseConfFile(const std::string& confPath);
     
     /**
      * 获取当前目录下指定后缀的所有文件

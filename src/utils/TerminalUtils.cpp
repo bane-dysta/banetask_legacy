@@ -61,4 +61,19 @@ int TerminalUtils::getChar() {
         tcsetattr(STDIN_FILENO, TCSANOW, &old);
         return ch;
     #endif
+}
+
+void TerminalUtils::updateScrollOffset(int currentIndex, int totalItems, int& displayOffset, int maxDisplayLines) {
+    // 确保当前选中项在可见区域内
+    if (currentIndex < displayOffset) {
+        displayOffset = currentIndex;
+    } else if (currentIndex >= displayOffset + maxDisplayLines) {
+        displayOffset = currentIndex - maxDisplayLines + 1;
+    }
+    
+    // 确保偏移不会超出范围
+    if (displayOffset < 0) displayOffset = 0;
+    int maxOffset = totalItems - maxDisplayLines;
+    if (maxOffset < 0) maxOffset = 0;
+    if (displayOffset > maxOffset) displayOffset = maxOffset;
 } 

@@ -171,6 +171,30 @@ public:
      * @return 如果任务正常完成返回true
      */
     static bool checkTaskCompletion(const std::string& logFilePath, bool checkLastLineOnly = true);
+    
+    /**
+     * 标记任务为已完成（创建.btstatus文件）
+     * @param btFilePath bt文件所在目录路径
+     * @param taskName 任务名称
+     * @return 是否成功
+     */
+    static bool markTaskAsCompleted(const std::string& btFilePath, const std::string& taskName);
+    
+    /**
+     * 检查任务是否已完成（检查.btstatus文件）
+     * @param btFilePath bt文件路径
+     * @param taskName 任务名称
+     * @return 如果任务已标记为完成返回true
+     */
+    static bool isTaskCompleted(const std::string& btFilePath, const std::string& taskName);
+    
+    /**
+     * 清除指定任务块的完成标记（从.btstatus文件中删除）
+     * @param taskDir 任务目录路径
+     * @param taskBlocks 要清除的任务块名称列表
+     * @return 是否成功
+     */
+    static bool clearTaskStatus(const std::string& taskDir, const std::vector<std::string>& taskBlocks);
 };
 
 #endif // TASK_UTILS_H 

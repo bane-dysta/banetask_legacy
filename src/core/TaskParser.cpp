@@ -190,10 +190,12 @@ std::map<std::string, std::string> TaskParser::parseDefines(
             break;
         }
         
-        // 处理yaml列表项 "- key: value"
-        std::string listItem = parseYamlListItem(processedLine);
-        if (!listItem.empty()) {
-            auto [key, value] = parseYamlLine(listItem);
+        // 检查是否是define下的子项（应该有两个空格缩进）
+        // 支持 "  key: value" 格式（标准YAML格式）
+        if (processedLine.size() >= 2 && processedLine[0] == ' ' && processedLine[1] == ' ') {
+            // 去除前两个空格的缩进
+            std::string yamlLine = processedLine.substr(2);
+            auto [key, value] = parseYamlLine(yamlLine);
             if (!key.empty()) {
                 defines[key] = value;
             }

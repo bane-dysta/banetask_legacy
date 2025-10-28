@@ -12,6 +12,7 @@
 #include <sys/wait.h>
 #include <experimental/filesystem>
 #include <map>
+#include <set>
 
 namespace fs = std::experimental::filesystem;
 
@@ -103,12 +104,11 @@ std::vector<std::string> TaskUtils::findMatchingDirectories(const std::string& p
             continue;
         }
         
-        // 检查任务目录中是否包含.bt文件
-        std::string btFileName = taskDir + ".bt";
-        std::string btFilePath = PathUtils::joinPath(taskDirPath, btFileName);
+        // 检查任务目录中是否包含任何.bt文件
+        std::vector<std::string> btFiles = PathUtils::listFiles(taskDirPath, "*.bt");
             
-        // 如果任务目录包含对应的.bt文件，则添加到结果列表
-        if (PathUtils::fileExists(btFilePath)) {
+        // 如果任务目录包含.bt文件，则添加到结果列表
+        if (!btFiles.empty()) {
             matchingDirs.push_back(taskDirPath);
         }
     }
@@ -157,7 +157,7 @@ std::vector<int> TaskUtils::getUserSelection(const std::string& prompt, int maxI
     std::vector<int> selection;
     
     std::cout << prompt << std::endl;
-    std::cout << "请输入索引（用空格或逗号分隔，例如：1 3 5 或 1,3,5）: ";
+    std::cout << "Input index (e.g. 1 2 3 or 1,2,3): ";
     
     std::string input;
     std::getline(std::cin, input);
@@ -214,8 +214,6 @@ std::vector<std::string> TaskUtils::listScripts(const std::string& scriptsDir) {
     return scripts;
 }
 
-// === 新增函数实现 ===
-
 void TaskUtils::redoTaskFile(const std::string& filePath) {
     std::string content;
     if (!PathUtils::readFileToString(filePath, content)) {
@@ -237,10 +235,25 @@ void TaskUtils::redoTaskFile(const std::string& filePath) {
 
 void TaskUtils::redoAllTasks() {
     try {
-        for (const auto& entry : fs::directory_iterator(".")) {
-            if (entry.path().extension() == ".bt") {
-                redoTaskFile(entry.path().string());
+        int deletedCount = 0;
+        
+        // 递归搜索所有 .btstatus 文件
+        for (const auto& entry : fs::recursive_directory_iterator(".")) {
+            if (entry.path().filename() == ".btstatus") {
+                try {
+                    fs::remove(entry.path());
+                    std::cout << "已删除: " << entry.path().string() << std::endl;
+                    deletedCount++;
+                } catch (const fs::filesystem_error& e) {
+                    std::cerr << "无法删除: " << entry.path().string() << " - " << e.what() << std::endl;
+                }
             }
+        }
+        
+        if (deletedCount == 0) {
+            std::cout << "未找到任何 .btstatus 文件" << std::endl;
+        } else {
+            std::cout << "\n共删除 " << deletedCount << " 个 .btstatus 文件" << std::endl;
         }
     } catch (const fs::filesystem_error& e) {
         std::cerr << "文件系统错误: " << e.what() << std::endl;
@@ -332,15 +345,19 @@ void TaskUtils::createTaskDirectory(const std::string& projectPath, const std::s
         // 复制几何文件
         fs::copy(geomFile, taskDir / geomPath.filename());
         
-        // 复制bt文件而非创建符号链接
+        // 创建指向.projbt文件的符号链接
         fs::path mainBtPath(mainBtFile);
         fs::path btFilePath = taskDir / (baseName + ".bt");
         
         try {
-            fs::copy(mainBtFile, btFilePath);
-            std::cout << "已创建任务：" << baseName << " (复制bt文件)" << std::endl;
+            // 计算从任务目录到.projbt文件的相对路径
+            fs::path relativePath = "../" + mainBtPath.filename().string();
+            
+            // 创建符号链接
+            fs::create_symlink(relativePath, btFilePath);
+            std::cout << "已创建任务：" << baseName << " (符号链接到.projbt)" << std::endl;
         } catch (const fs::filesystem_error& e) {
-            std::cerr << "错误：复制bt文件失败: " << e.what() << std::endl;
+            std::cerr << "错误：创建符号链接失败: " << e.what() << std::endl;
         }
         
     } catch (const fs::filesystem_error& e) {
@@ -656,4 +673,112 @@ bool TaskUtils::checkTaskCompletion(const std::string& logFilePath, bool checkLa
     
     // 如果不是ORCA任务，使用Gaussian的检查方法
     return checkNormalTermination(logFilePath, checkLastLineOnly);
+}
+
+bool TaskUtils::markTaskAsCompleted(const std::string& btFilePath, const std::string& taskName) {
+    // 获取bt文件所在目录
+    std::string btDir = PathUtils::getDirname(btFilePath);
+    
+    // .btstatus文件路径
+    std::string statusFilePath = PathUtils::joinPath(btDir, ".btstatus");
+    
+    // 读取现有内容（如果存在）
+    std::string content;
+    PathUtils::readFileToString(statusFilePath, content);
+    
+    // 添加任务到内容
+    if (!content.empty() && content.back() != '\n') {
+        content += "\n";
+    }
+    content += taskName + "\n";
+    
+    // 写入文件
+    return PathUtils::writeStringToFile(statusFilePath, content);
+}
+
+bool TaskUtils::isTaskCompleted(const std::string& btFilePath, const std::string& taskName) {
+    // 获取bt文件所在目录
+    std::string btDir = PathUtils::getDirname(btFilePath);
+    
+    // .btstatus文件路径
+    std::string statusFilePath = PathUtils::joinPath(btDir, ".btstatus");
+    
+    // 检查文件是否存在
+    if (!PathUtils::fileExists(statusFilePath)) {
+        return false;
+    }
+    
+    // 读取文件内容
+    std::string content;
+    if (!PathUtils::readFileToString(statusFilePath, content)) {
+        return false;
+    }
+    
+    // 检查任务名是否在文件中
+    std::vector<std::string> lines = StringUtils::split(content, '\n');
+    for (const auto& line : lines) {
+        if (StringUtils::trim(line) == taskName) {
+            return true;
+        }
+    }
+    
+    return false;
+}
+
+bool TaskUtils::clearTaskStatus(const std::string& taskDir, const std::vector<std::string>& taskBlocks) {
+    // .btstatus文件路径
+    std::string statusFilePath = PathUtils::joinPath(taskDir, ".btstatus");
+    
+    // 检查文件是否存在
+    if (!PathUtils::fileExists(statusFilePath)) {
+        // 文件不存在，没有需要清除的内容
+        return true;
+    }
+    
+    // 读取文件内容
+    std::string content;
+    if (!PathUtils::readFileToString(statusFilePath, content)) {
+        return false;
+    }
+    
+    // 分割成行
+    std::vector<std::string> lines = StringUtils::split(content, '\n');
+    
+    // 创建一个set用于快速查找要清除的任务块
+    std::set<std::string> blocksToClear;
+    for (const auto& block : taskBlocks) {
+        blocksToClear.insert(block);
+    }
+    
+    // 过滤掉要清除的任务块
+    std::vector<std::string> newLines;
+    for (const auto& line : lines) {
+        std::string trimmed = StringUtils::trim(line);
+        if (trimmed.empty()) {
+            continue;
+        }
+        
+        // 如果这个任务块不在要清除的列表中，保留它
+        if (blocksToClear.find(trimmed) == blocksToClear.end()) {
+            newLines.push_back(line);
+        }
+    }
+    
+    // 如果没有剩余内容，删除文件
+    if (newLines.empty()) {
+        try {
+            fs::remove(statusFilePath);
+            return true;
+        } catch (const fs::filesystem_error& e) {
+            return false;
+        }
+    }
+    
+    // 写回修改后的内容
+    std::string newContent = StringUtils::join(newLines, "\n");
+    if (!newContent.empty() && newContent.back() != '\n') {
+        newContent += "\n";
+    }
+    
+    return PathUtils::writeStringToFile(statusFilePath, newContent);
 } 

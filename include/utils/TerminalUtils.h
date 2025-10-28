@@ -36,6 +36,15 @@ public:
      * @return 按键码，方向键转换为特殊值（1001-1004）
      */
     static int getChar();
+    
+    /**
+     * 更新滚动窗口的显示偏移量
+     * @param currentIndex 当前选中项的索引
+     * @param totalItems 总项目数
+     * @param displayOffset 当前的显示偏移量（将被更新）
+     * @param maxDisplayLines 最大显示行数
+     */
+    static void updateScrollOffset(int currentIndex, int totalItems, int& displayOffset, int maxDisplayLines = 20);
 };
 
 #endif // TERMINAL_UTILS_H 

@@ -34,13 +34,13 @@ void createTestFiles() {
         "# 可以使用shebang作为脚本执行；文件头可以写yaml风格define来定义变量\n"
         "# inputname是预设占位符，将被替换为输入文件名(无后缀)\n"
         "define: \n"
-        "  - func: B3LYP\n"
-        "  - func_orca: B3LYP/G\n"
-        "  - basis: 6-31G(d)\n"
-        "  - basis_orca: def2-svp\n"
-        "  - solvent_gau: scrf\n"
-        "  - solvent_orca: SMD(water)\n"
-        "  - DFT-D: em=gd3bj\n"
+        "  func: B3LYP\n"
+        "  func_orca: B3LYP/G\n"
+        "  basis: 6-31G(d)\n"
+        "  basis_orca: def2-svp\n"
+        "  solvent_gau: scrf\n"
+        "  solvent_orca: SMD(water)\n"
+        "  DFT-D: em=gd3bj\n"
         "\n"
         "# 几何优化\n"
         "# 从输入文件获取几何结构\n"
@@ -182,15 +182,14 @@ void batchProcess() {
             std::cout << "项目模板文件已存在: " << projbtFile.filename().string() << std::endl;
         }
         
-        // 为每个几何文件创建任务 - 使用TaskUtils（现在会复制bt文件而非符号链接）
+        // 为每个几何文件创建任务 - 使用TaskUtils
         for (const auto& geomFile : geomFiles) {
-            TaskUtils::createTaskDirectory(projectPath.string(), geomFile, taskFile);
+            TaskUtils::createTaskDirectory(projectPath.string(), geomFile, projbtFile.string());
         }
         
         std::cout << "\n项目创建完成！" << std::endl;
         std::cout << "项目路径: " << projectPath.string() << std::endl;
         std::cout << "项目模板文件: " << projbtFile.string() << std::endl;
-        std::cout << "编辑项目模板文件后，使用 'btask -u' 将更改应用到所有任务" << std::endl;
         
     } catch (const fs::filesystem_error& e) {
         std::cerr << "错误：创建项目失败 - " << e.what() << std::endl;
@@ -691,12 +690,12 @@ void mergeTemplates(const std::vector<std::string>& templateNames, const std::st
 void printUsage(const std::string& programName) {
     std::cout << "用法: " << programName << " [选项] [模板名称列表]" << std::endl;
     std::cout << "选项:" << std::endl;
-    std::cout << "  -r, --redo     重置当前目录下所有.bt文件中的引号" << std::endl;
+    std::cout << "  -r, --redo     删除当前目录及子目录下的所有.btstatus文件" << std::endl;
     std::cout << "  -t, --test     创建测试文件夹和示例文件" << std::endl;
     std::cout << "  -b, --batch    项目批处理模式，在$BANETASK_TASK_PATH下创建项目" << std::endl;
-    std::cout << "                 创建.projbt项目模板文件，各任务使用独立的bt文件副本" << std::endl;
+    std::cout << "                 创建.projbt项目模板文件，各任务使用指向.projbt的符号链接" << std::endl;
     std::cout << "  -u, --update   项目更新模式，基于.projbt文件提供两种操作：" << std::endl;
-    std::cout << "                 1. 将任务块应用到任务bt文件，然后重新执行banetask，可选择是否执行comd" << std::endl;
+    std::cout << "                 1. 清除任务块完成标记并重新执行banetask，可选择是否执行comd" << std::endl;
     std::cout << "                 2. 执行自定义脚本" << std::endl;
     std::cout << "  -l, --list     列出所有可用模板" << std::endl;
     std::cout << "  -c, --category 按分类列出模板" << std::endl;
@@ -712,7 +711,7 @@ void printUsage(const std::string& programName) {
     std::cout << "  " << programName << " -t                         # 创建测试文件" << std::endl;
     std::cout << "  " << programName << " -b                         # 项目批处理模式" << std::endl;
     std::cout << "                                       # 创建项目目录，生成.projbt模板文件" << std::endl;
-    std::cout << "                                       # 各任务目录使用独立的bt文件副本" << std::endl;
+    std::cout << "                                       # 各任务目录使用符号链接" << std::endl;
     std::cout << "  " << programName << " -u                         # 项目更新模式" << std::endl;
     std::cout << "                                       # 在包含.projbt的目录中运行" << std::endl;
     std::cout << "                                       # 选择任务块和操作类型" << std::endl;
@@ -725,14 +724,15 @@ void printUsage(const std::string& programName) {
     std::cout << "项目模式说明:" << std::endl;
     std::cout << "  批处理模式(-b)会要求输入项目名，然后在 $BANETASK_TASK_PATH/项目名" << std::endl;
     std::cout << "  目录下创建项目结构。会创建一个.projbt项目模板文件，每个任务目录" << std::endl;
-    std::cout << "  中的bt文件都是独立的副本。" << std::endl;
+    std::cout << "  中的bt文件都是指向.projbt的符号链接，修改.projbt会同步到所有任务。" << std::endl;
     std::cout << std::endl;
     std::cout << "更新模式说明:" << std::endl;
     std::cout << "  更新模式(-u)需要在包含.projbt文件的项目目录中运行。" << std::endl;
     std::cout << "  程序会自动加载.projbt模板文件，让用户选择要操作的任务块，" << std::endl;
     std::cout << "  然后提供两种操作选择：" << std::endl;
-    std::cout << "  1. 将任务块应用到任务bt文件，然后重新执行banetask，可选择是否执行comd" << std::endl;
-    std::cout << "     - 从.projbt模板更新所有任务配置" << std::endl;
+    std::cout << "  1. 清除任务块完成标记并重新执行banetask，可选择是否执行comd" << std::endl;
+    std::cout << "     - 使用符号链接后，修改.projbt会直接同步到所有任务" << std::endl;
+    std::cout << "     - 清除选中任务块的完成标记" << std::endl;
     std::cout << "     - 重新运行banetask生成输入文件" << std::endl;
     std::cout << "     - 可选择是否立即执行comd开始计算" << std::endl;
     std::cout << "  2. 执行自定义脚本 - 在匹配的任务目录中执行指定脚本" << std::endl;
@@ -896,36 +896,13 @@ private:
     
     // 更新模板列表的显示偏移
     void updateDisplayOffset() {
-        // 确保当前选中项在可见区域内
-        if (currentIndex < displayOffset) {
-            displayOffset = currentIndex;
-        } else if (currentIndex >= displayOffset + MAX_DISPLAY_LINES) {
-            displayOffset = currentIndex - MAX_DISPLAY_LINES + 1;
-        }
-        
-        // 确保偏移不会超出范围
-        if (displayOffset < 0) displayOffset = 0;
-        int maxOffset = (int)allTemplates.size() - MAX_DISPLAY_LINES;
-        if (maxOffset < 0) maxOffset = 0;
-        if (displayOffset > maxOffset) displayOffset = maxOffset;
+        TerminalUtils::updateScrollOffset(currentIndex, allTemplates.size(), displayOffset, MAX_DISPLAY_LINES);
     }
     
     // 更新变量模板列表的显示偏移
     void updateVarDisplayOffset() {
         const auto& varTemplates = varTemplateManager.getTemplates();
-        
-        // 确保当前选中项在可见区域内
-        if (currentVarTemplateIndex < varDisplayOffset) {
-            varDisplayOffset = currentVarTemplateIndex;
-        } else if (currentVarTemplateIndex >= varDisplayOffset + MAX_DISPLAY_LINES) {
-            varDisplayOffset = currentVarTemplateIndex - MAX_DISPLAY_LINES + 1;
-        }
-        
-        // 确保偏移不会超出范围
-        if (varDisplayOffset < 0) varDisplayOffset = 0;
-        int maxOffset = (int)varTemplates.size() - MAX_DISPLAY_LINES;
-        if (maxOffset < 0) maxOffset = 0;
-        if (varDisplayOffset > maxOffset) varDisplayOffset = maxOffset;
+        TerminalUtils::updateScrollOffset(currentVarTemplateIndex, varTemplates.size(), varDisplayOffset, MAX_DISPLAY_LINES);
     }
     
 public:
@@ -1071,9 +1048,6 @@ private:
             std::cout << "variables:\n";
             std::cout << "  func: \"B3LYP\"\n";
             std::cout << "  basis: \"6-31G(d)\"\n";
-            std::cout << "  solvent: \"water\"\n";
-            std::cout << "  charge: \"0\"\n";
-            std::cout << "  spin: \"1\"\n\n";
         } else {
             std::cout << "可用变量模板 (" << (currentVarTemplateIndex + 1) << "/" << varTemplates.size() << "):\n\n";
             
@@ -1305,19 +1279,19 @@ private:
         for (const auto& var : usedVariables) {
             std::string value = variables.count(var) ? variables[var] : "";
             if (value.empty()) {
-                defineLines.push_back("  - " + var + ": ");
+                defineLines.push_back("  " + var + ": ");
             } else if (value.find('\n') != std::string::npos) {
                 // 多行值
-                defineLines.push_back("  - " + var + ": |");
+                defineLines.push_back("  " + var + ": |");
                 std::vector<std::string> lines = StringUtils::split(value, '\n');
                 for (const auto& line : lines) {
-                    defineLines.push_back("      " + line);
+                    defineLines.push_back("    " + line);
                 }
             } else if (value.find_first_of(":{}[]#,&*!|>'\"%@`") != std::string::npos) {
                 // 包含特殊字符，加引号
-                defineLines.push_back("  - " + var + ": \"" + value + "\"");
+                defineLines.push_back("  " + var + ": \"" + value + "\"");
             } else {
-                defineLines.push_back("  - " + var + ": " + value);
+                defineLines.push_back("  " + var + ": " + value);
             }
         }
         
@@ -1488,35 +1462,34 @@ void updateMode(const std::string& btFilePath) {
     // 查找.projbt文件
     std::string projbtFile = TaskUtils::findProjbtFile(currentDir);
     if (projbtFile.empty()) {
-        std::cerr << "错误：当前目录中未找到.projbt文件" << std::endl;
-        std::cerr << "请在包含.projbt项目模板文件的目录中运行此命令" << std::endl;
+        std::cerr << "No projbt file found in current directory" << std::endl;
         return;
     }
     
-    std::cout << "找到项目模板文件: " << PathUtils::getBasename(projbtFile) << std::endl;
+    std::cout << "Found projbt file: " << PathUtils::getBasename(projbtFile) << std::endl;
     
     // 解析.projbt文件中的任务块
     std::vector<std::string> taskBlocks = TaskUtils::parseTaskBlocks(projbtFile);
     
     if (taskBlocks.empty()) {
-        std::cerr << "错误：.projbt文件中没有找到任务块" << std::endl;
+        std::cerr << "No task blocks found in projbt file" << std::endl;
         return;
     }
     
     // 显示任务块列表
-    std::cout << "\n找到的任务块:" << std::endl;
+    std::cout << "\ntask blocks:" << std::endl;
     for (size_t i = 0; i < taskBlocks.size(); ++i) {
         std::cout << "  " << (i + 1) << ". $" << taskBlocks[i] << std::endl;
     }
     
     // 获取用户选择的任务块
     std::vector<int> selectedIndices = TaskUtils::getUserSelection(
-        "\n请选择要操作的任务块:", 
+        "\nSelect the task blocks to operate:", 
         static_cast<int>(taskBlocks.size())
     );
     
     if (selectedIndices.empty()) {
-        std::cout << "没有选择任何任务块，退出。" << std::endl;
+        std::cout << "No task blocks selected, exiting." << std::endl;
         return;
     }
     
@@ -1526,66 +1499,53 @@ void updateMode(const std::string& btFilePath) {
         selectedBlocks.push_back(taskBlocks[index]);
     }
     
-    std::cout << "\n选中的任务块:" << std::endl;
+    std::cout << "\nSelected task blocks:" << std::endl;
     for (const auto& block : selectedBlocks) {
         std::cout << "  $" << block << std::endl;
     }
     
     // 提供操作选择
-    std::cout << "\n请选择操作:" << std::endl;
-    std::cout << "  1. 将任务块应用到任务bt文件，然后重新执行banetask，可选择是否执行comd" << std::endl;
-    std::cout << "  2. 执行自定义脚本" << std::endl;
-    std::cout << "请输入选择 (1 或 2): ";
+    std::cout << "\nOperation:" << std::endl;
+    std::cout << "  1 Redo banetask for the selected task blocks (optionally execute comd)" << std::endl;
+    std::cout << "  2 Run custom scripts in the matching task directories" << std::endl;
+    std::cout << "Choice(1/2): ";
     
     std::string choice;
     std::getline(std::cin, choice);
     
     if (choice == "1") {
-        // 选项1：将任务块应用到任务bt文件，然后重新执行banetask和comd
-        std::cout << "\n将任务块应用到任务bt文件，然后重新执行banetask..." << std::endl;
+        // 查找所有任务目录
+        std::vector<std::string> taskDirs = TaskUtils::findTaskDirectories(currentDir);
         
-        // 首先将选中的任务块应用到所有任务的bt文件
-        std::cout << "步骤1：将任务块应用到所有任务的bt文件..." << std::endl;
-        if (!TaskUtils::updateProjectTaskFiles(currentDir, projbtFile, selectedBlocks)) {
-            std::cerr << "错误：应用任务块到bt文件失败！" << std::endl;
+        if (taskDirs.empty()) {
+            std::cout << "No task directories found in the project" << std::endl;
             return;
         }
-        std::cout << "任务块已成功应用到所有任务的bt文件" << std::endl;
+        
+        int successCount = 0;
+        for (const auto& taskDir : taskDirs) {
+            if (TaskUtils::clearTaskStatus(taskDir, selectedBlocks)) {
+                successCount++;
+                std::cout << "Directory " << taskDir << " cleared." << std::endl;
+            }
+        }
         
         // 查找匹配的任务目录
         std::vector<std::string> matchingDirs = TaskUtils::findMatchingDirectories(currentDir, selectedBlocks);
         
-        if (matchingDirs.empty()) {
-            std::cout << "没有找到匹配的任务目录。" << std::endl;
-            return;
-        }
-        
-        std::cout << "\n找到的匹配目录:" << std::endl;
-        for (size_t i = 0; i < matchingDirs.size(); ++i) {
-            std::cout << "  " << (i + 1) << ". " << matchingDirs[i] << std::endl;
-        }
-        
-        // 步骤2：在项目根目录运行banetask处理所有任务
-        std::cout << "\n步骤2：在项目根目录运行banetask..." << std::endl;
-        std::cout << "  在项目根目录 " << currentDir << " 中执行banetask" << std::endl;
         if (!TaskUtils::executeCommand(currentDir, "banetask " + currentDir)) {
-            std::cerr << "错误：在项目根目录中执行banetask失败！" << std::endl;
-            std::cerr << "执行banetask的位置不对，应该在项目根目录(.projbt所在目录)执行" << std::endl;
+            std::cerr << "Failed to execute banetask!" << std::endl;
             return;
         }
-        std::cout << "banetask执行完成" << std::endl;
+        std::cout << "banetask completed." << std::endl;
         
         // 步骤3：询问是否立即执行comd
-        std::cout << "\nbanetask已完成，是否立即执行comd？" << std::endl;
-        std::cout << "注意：如果新添加的任务块需要QC计算结果，请选择'否'等待计算完成后再手动执行" << std::endl;
-        std::cout << "是否立即执行comd？(y/n): ";
+        std::cout << "\nbanetask completed, run comd now? (y/n): ";
         
         std::string comdChoice;
         std::getline(std::cin, comdChoice);
         
         if (comdChoice == "y" || comdChoice == "Y" || comdChoice == "yes" || comdChoice == "Yes") {
-            // 用户选择立即执行comd
-            std::cout << "\n步骤3：在匹配目录中执行bash comd..." << std::endl;
             int successCount = 0;
             int totalTasks = 0;
             
@@ -1597,31 +1557,22 @@ void updateMode(const std::string& btFilePath) {
                     totalTasks++;
                     
                     if (PathUtils::fileExists(comdPath)) {
-                        std::cout << "  在目录 " << taskBlockDir << " 中执行bash comd" << std::endl;
+                        std::cout << "Executing bash comd in directory " << taskBlockDir << std::endl;
                         if (TaskUtils::executeCommand(taskBlockDir, "bash comd")) {
                             successCount++;
                         } else {
-                            std::cerr << "    警告：在 " << taskBlockDir << " 中执行bash comd失败" << std::endl;
+                            std::cerr << "    Warning: Failed to execute bash comd in directory " << taskBlockDir << std::endl;
                         }
                     } else {
-                        std::cout << "  跳过 " << taskBlockDir << " (comd文件不存在)" << std::endl;
+                        std::cout << "  comd file not found in " << taskBlockDir << " , skipping." << std::endl;
                     }
                 }
             }
             
-            std::cout << "\n完成！成功执行 " << successCount << "/" << totalTasks << " 个任务" << std::endl;
+            std::cout << "\nSuccessfully executed " << successCount << "/" << totalTasks << " tasks." << std::endl;
         } else {
             // 用户选择不立即执行comd
-            std::cout << "\n跳过执行comd。" << std::endl;
-            std::cout << "等待QC计算完成后，您可以手动在各任务块目录中执行 'bash comd'，" << std::endl;
-            std::cout << "或者重新运行 'btask -u' 并选择相应的任务块。" << std::endl;
-            std::cout << "\n相关任务块目录:" << std::endl;
-            for (const auto& dir : matchingDirs) {
-                for (const auto& block : selectedBlocks) {
-                    std::string taskBlockDir = PathUtils::joinPath(dir, block);
-                    std::cout << "  " << taskBlockDir << std::endl;
-                }
-            }
+            std::cout << "\nskip comd." << std::endl;
         }
         
     } else if (choice == "2") {
@@ -1634,27 +1585,27 @@ void updateMode(const std::string& btFilePath) {
         std::vector<std::string> scripts = TaskUtils::listScripts(scriptsPath);
         
         if (scripts.empty()) {
-            std::cerr << "错误：在脚本目录 " << scriptsPath << " 中没有找到可用脚本" << std::endl;
+            std::cerr << "No available scripts found in " << scriptsPath << std::endl;
             return;
         }
         
-        std::cout << "\n可用脚本:" << std::endl;
+        std::cout << "\nAvailable scripts:" << std::endl;
         for (size_t i = 0; i < scripts.size(); ++i) {
             std::cout << "  [" << (i + 1) << "] " << scripts[i] << std::endl;
         }
         
-        std::cout << "\n请输入要执行的命令（使用 [1], [2], [3] 等代表对应脚本）:" << std::endl;
-        std::cout << "脚本占位符: [1], [2], [3] 等代表对应的脚本" << std::endl;
-        std::cout << "系统占位符: [taskname] = 任务块名, [inputname] = 任务块名_原始文件名" << std::endl;
-        std::cout << "示例: bash [2] -i [inputname]" << std::endl;
-        std::cout << "示例: [5] --task [taskname] --output [inputname].out" << std::endl;
-        std::cout << "命令: ";
+        std::cout << "\nEnter the command to execute (using [1], [2], [3] etc. to represent the corresponding script):" << std::endl;
+        std::cout << "Script placeholders: [1], [2], [3] etc. represent the corresponding script" << std::endl;
+        std::cout << "System placeholders: [taskname] = task block name, [inputname] = task block name_original file name" << std::endl;
+        std::cout << "e.g. bash [2] -i [inputname]" << std::endl;
+        std::cout << "e.g. [5] --task [taskname] --output [inputname].out" << std::endl;
+        std::cout << "Command? ";
         
         std::string commandTemplate;
         std::getline(std::cin, commandTemplate);
         
         if (commandTemplate.empty()) {
-            std::cout << "没有输入命令，退出。" << std::endl;
+            std::cout << "No command entered, exiting." << std::endl;
             return;
         }
         
@@ -1668,7 +1619,8 @@ void updateMode(const std::string& btFilePath) {
         while (std::regex_search(tempCommand, match, pattern)) {
             int scriptIndex = std::stoi(match.str(1)) - 1; // 转换为0-based索引
             if (scriptIndex < 0 || scriptIndex >= static_cast<int>(scripts.size())) {
-                std::cerr << "错误：无效的脚本编号 [" << (scriptIndex + 1) << "]，可用范围: [1] - [" << scripts.size() << "]" << std::endl;
+                std::cerr << "Invalid script number [" << (scriptIndex + 1) << "]" << std::endl;
+                std::cout << "Available range: [1] - [" << scripts.size() << "]" << std::endl;
                 return;
             }
             tempCommand = match.suffix();
@@ -1685,11 +1637,11 @@ void updateMode(const std::string& btFilePath) {
         std::vector<std::string> matchingDirs = TaskUtils::findMatchingDirectories(currentDir, selectedBlocks);
         
         if (matchingDirs.empty()) {
-            std::cout << "没有找到匹配的任务目录。" << std::endl;
+            std::cout << "No matching task directories found." << std::endl;
             return;
         }
         
-        std::cout << "\n将在以下任务块目录中执行命令: " << finalCommand << std::endl;
+        std::cout << "\nExecuting command in the following task block directories: " << finalCommand << std::endl;
         
         int successCount = 0;
         int totalTasks = 0;
@@ -1714,21 +1666,21 @@ void updateMode(const std::string& btFilePath) {
                     taskSpecificCommand = StringUtils::replace(taskSpecificCommand, "[taskname]", taskname);
                     taskSpecificCommand = StringUtils::replace(taskSpecificCommand, "[inputname]", inputname);
                     
-                    std::cout << "  在目录 " << taskBlockDir << " 中执行命令: " << taskSpecificCommand << std::endl;
+                    std::cout << "  Executing command in directory " << taskBlockDir << ": " << taskSpecificCommand << std::endl;
                     if (TaskUtils::executeCommand(taskBlockDir, taskSpecificCommand)) {
                         successCount++;
                     } else {
-                        std::cerr << "    警告：在 " << taskBlockDir << " 中执行命令失败" << std::endl;
+                        std::cerr << "    Warning: Failed to execute command in directory " << taskBlockDir << std::endl;
                     }
                 } else {
-                    std::cout << "  跳过 " << taskBlockDir << " (目录不存在)" << std::endl;
+                    std::cout << "  Directory not found " << taskBlockDir << " , skipping" << std::endl;
                 }
             }
         }
         
-        std::cout << "\n命令执行完成！成功执行 " << successCount << "/" << totalTasks << " 个任务" << std::endl;
+        std::cout << "\nSuccessfully executed " << successCount << "/" << totalTasks << " tasks." << std::endl;
     } else {
-        std::cout << "无效选择，退出。" << std::endl;
+        std::cout << "Invalid choice, exiting." << std::endl;
         return;
     }
 }

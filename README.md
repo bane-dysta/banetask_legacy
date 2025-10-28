@@ -74,9 +74,9 @@ task_aim: 计算目标描述
 
 # 全局变量定义
 define: 
-  - calc_level: B3LYP
-  - basis_set: 6-31G(d)
-  - solvent: water
+  calc_level: B3LYP
+  basis_set: 6-31G(d)
+  solvent: water
 
 # 任务块定义
 $任务名称
@@ -153,9 +153,9 @@ end
 
 ```yaml
 define:
-  - func: B3LYP
-  - basis: 6-31G(d)
-  - solvent: water
+  func: B3LYP
+  basis: 6-31G(d)
+  solvent: water
 
 $opt
     %keywords "opt freq [func]/[basis] scrf=(solvent=[solvent])"
@@ -177,9 +177,9 @@ title: 甲醇优化
 molecule_id: 1
 smiles: CO
 define:
-  - func: B3LYP
-  - basis: 6-31G(d)
-  - solvent: water
+  func: B3LYP
+  basis: 6-31G(d)
+  solvent: water
 
 $opt
     %source origin

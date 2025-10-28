@@ -1,3 +1,2 @@
 - %control字段支持条件运行任务
 - %program banewfn、bash
-- 生成slurm脚本/workflow脚本，整合环境变量，env可能要在%control指定

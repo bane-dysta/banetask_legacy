@@ -179,7 +179,6 @@ install(TARGETS btask DESTINATION bin)
 # 安装配置目录下的所有内容
 install(DIRECTORY ${SCRIPTS_DIR}/ DESTINATION share/banetask/scripts)
 install(DIRECTORY ${WFN_EXAMPLES_DIR}/ DESTINATION share/banetask/wfn_examples)
-install(DIRECTORY ${ORCA_TEMPLATES_DIR}/ DESTINATION share/banetask/orca_templates)
 install(DIRECTORY ${EXTERNAL_SCRIPTS_DIR}/ DESTINATION share/banetask/external_scripts)
 
 # 安装环境变量配置文件

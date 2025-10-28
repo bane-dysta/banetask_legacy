@@ -203,27 +203,6 @@ std::string findInputFile(const std::string& taskDir, const std::string& taskBas
     return ""; // 如果没有找到匹配的文件，返回空字符串
 }
 
-// 更新任务文件中的任务标题为带引号格式（表示已处理）
-void updateTaskTitleWithQuotes(const std::string& taskFilePath, const std::string& taskName) {
-    std::string content;
-    auto& logger = Logger::getInstance();
-    
-    if (!PathUtils::readFileToString(taskFilePath, content)) {
-        logger.error("无法读取任务文件: " + taskFilePath);
-        return;
-    }
-    
-    // 使用正则表达式查找并替换任务标题行
-    std::string oldTitle = "$" + taskName;
-    std::string newTitle = "$\"" + taskName + "\"";
-    
-    // 简单替换（对于更复杂的情况应使用正则表达式）
-    content = StringUtils::replace(content, oldTitle + "\n", newTitle + "\n");
-    
-    if (!PathUtils::writeStringToFile(taskFilePath, content)) {
-        logger.error("无法写入更新后的任务文件: " + taskFilePath);
-    }
-}
 
 // 检查依赖任务是否完成
 bool checkDependencyComplete(const std::string& taskDir, 
@@ -319,9 +298,9 @@ void processTask(TaskInfo& task,
     std::string taskOutputDir = PathUtils::joinPath(taskDir, task.blockName);
     auto& logger = Logger::getInstance();
     
-    // 如果任务已经处理过（带引号），跳过
-    if (task.quoted) {
-        logger.info("任务 " + task.blockName + " 已处理（标记为引号），跳过。");
+    // 如果任务已经处理过（.btstatus文件标记），跳过
+    if (TaskUtils::isTaskCompleted(taskFileData.filePath, task.blockName)) {
+        logger.info("任务 " + task.blockName + " 已处理（.btstatus文件标记），跳过。");
         return;
     }
     
@@ -363,8 +342,8 @@ void processTask(TaskInfo& task,
                 logger.warning("Workflow文件生成失败");
             }
             
-            // 更新任务标题为带引号（表示已处理）
-            updateTaskTitleWithQuotes(taskFileData.filePath, task.blockName);
+            // 标记任务为已完成
+            TaskUtils::markTaskAsCompleted(taskFileData.filePath, task.blockName);
             
             // 添加归档处理逻辑
             if (!task.archiveProperties.empty() || !task.strucId.empty()) {
@@ -431,8 +410,8 @@ void processTask(TaskInfo& task,
             logger.warning("Workflow文件生成失败");
         }
         
-        // 更新任务标题为带引号（表示已处理）
-        updateTaskTitleWithQuotes(taskFileData.filePath, task.blockName);
+        // 标记任务为已完成
+        TaskUtils::markTaskAsCompleted(taskFileData.filePath, task.blockName);
         
         // 添加归档处理逻辑
         if (!task.archiveProperties.empty() || !task.strucId.empty()) {
@@ -492,8 +471,8 @@ void processTask(TaskInfo& task,
                 logger.warning("Workflow文件生成失败");
             }
             
-            // 更新任务标题为带引号（表示已处理）
-            updateTaskTitleWithQuotes(taskFileData.filePath, task.blockName);
+            // 标记任务为已完成
+            TaskUtils::markTaskAsCompleted(taskFileData.filePath, task.blockName);
             
             // 添加归档处理逻辑
             if (!task.archiveProperties.empty() || !task.strucId.empty()) {
@@ -566,8 +545,8 @@ void processTask(TaskInfo& task,
             logger.warning("Workflow文件生成失败");
         }
         
-        // 更新任务标题为带引号（表示已处理）
-        updateTaskTitleWithQuotes(taskFileData.filePath, task.blockName);
+        // 标记任务为已完成
+        TaskUtils::markTaskAsCompleted(taskFileData.filePath, task.blockName);
         
         // 添加归档处理逻辑
         if (!task.archiveProperties.empty() || !task.strucId.empty()) {
@@ -629,8 +608,8 @@ void processTask(TaskInfo& task,
             logger.warning("Workflow文件生成失败");
         }
         
-        // 更新任务标题为带引号（表示已处理）
-        updateTaskTitleWithQuotes(taskFileData.filePath, task.blockName);
+        // 标记任务为已完成
+        TaskUtils::markTaskAsCompleted(taskFileData.filePath, task.blockName);
         
         // 添加归档处理逻辑
         if (!task.archiveProperties.empty() || !task.strucId.empty()) {
@@ -715,8 +694,8 @@ void processTask(TaskInfo& task,
         logger.warning("Workflow文件生成失败");
     }
     
-    // 更新任务标题为带引号（表示已处理）
-    updateTaskTitleWithQuotes(taskFileData.filePath, task.blockName);
+    // 标记任务为已完成
+    TaskUtils::markTaskAsCompleted(taskFileData.filePath, task.blockName);
     
     // 添加归档处理逻辑
     if (!task.archiveProperties.empty() || !task.strucId.empty()) {
