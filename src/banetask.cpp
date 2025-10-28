@@ -9,6 +9,7 @@
 #include "input/GaussianInputGenerator.h"
 #include "input/OrcaInputGenerator.h"
 #include "input/OtherInputGenerator.h"
+#include "input/ScriptInputGenerator.h"
 #include "core/CommandProcessor.h"
 #include "core/GeometryProcessor.h"
 #include "core/WorkflowProcesser.h"
@@ -330,7 +331,8 @@ void processTask(TaskInfo& task,
                     PathUtils::getBasename(taskDir),
                     originalFileName,
                     !task.archiveProperties.empty() || !task.strucId.empty(),
-                    task.archiveProperties
+                    task.archiveProperties,
+                    taskFileData.metadata
                 );
             }
             
@@ -433,6 +435,139 @@ void processTask(TaskInfo& task,
         return;
     }
     
+    // 如果是Script任务
+    if (task.isScriptTask()) {
+        logger.info("处理脚本任务: " + task.blockName);
+        
+        // 检查依赖任务（如果有source但不是origin）
+        std::string infoMessage;
+        if (!checkDependencyComplete(taskDir, task, originalFileName, config, infoMessage)) {
+            logger.info(infoMessage);
+            return;
+        }
+        
+        // 如果不需要生成输入文件，只需处理命令
+        if (!task.needsInput()) {
+            logger.info("脚本任务 " + task.blockName + " 不需要生成输入文件。");
+            
+            // 只处理命令
+            if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+                logger.info("处理脚本任务 " + task.blockName + " 的命令...");
+                cmdProcessor.parseAndWriteCommands(
+                    task.preProcessCommands,
+                    task.processCommands,
+                    taskOutputDir,
+                    task.blockName,
+                    PathUtils::getBasename(taskDir),
+                    originalFileName,
+                    !task.archiveProperties.empty() || !task.strucId.empty(),
+                    task.archiveProperties,
+                    taskFileData.metadata
+                );
+            }
+            
+            // 生成 workflow 文件
+            logger.info("为脚本任务 " + task.blockName + " 生成workflow文件...");
+            if (WorkflowProcesser::generateWorkflow(task, taskOutputDir, taskFileData.defines, config)) {
+                logger.info("Workflow文件生成成功");
+            } else {
+                logger.warning("Workflow文件生成失败");
+            }
+            
+            // 标记任务为已完成
+            TaskUtils::markTaskAsCompleted(taskFileData.filePath, task.blockName);
+            
+            // 添加归档处理逻辑
+            if (!task.archiveProperties.empty() || !task.strucId.empty()) {
+                logger.info("为任务 " + task.blockName + " 准备归档传递文件...");
+                
+                // 创建Archive对象
+                Archive archive(task, taskFileData);
+                
+                // 生成归档JSON文件
+                if (archive.execute(taskOutputDir, originalFileName)) {
+                    logger.info("任务 " + task.blockName + " 的归档传递文件已准备就绪，将在计算完成后由banejs处理。");
+                } else {
+                    logger.warning("Bane could not prepare archive file for task " + task.blockName + ".");
+                }
+            }
+            
+            return;
+        }
+        
+        // 获取几何数据
+        GeometryData geomData = GeometryProcessor::getGeometryData(task, taskDir, originalFileName, inputFile);
+        
+        // 检查几何数据是否有效
+        if (!geomData.valid) {
+            logger.warning("Bane could not get geometry data for task " + task.blockName + "for now.");
+            return;
+        }
+        
+        // 生成脚本文件
+        logger.info("为脚本任务 " + task.blockName + " 生成脚本文件...");
+        
+        bool success = ScriptInputGenerator::createScript(
+            task,
+            geomData,
+            taskOutputDir,
+            originalFileName,
+            taskFileData.defines,  // 传递define变量映射
+            config  // 传递配置映射
+        );
+        
+        if (!success) {
+            logger.error("为脚本任务 " + task.blockName + " 生成脚本文件失败。");
+            return;
+        }
+        
+        // 处理命令
+        if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+            logger.info("处理脚本任务 " + task.blockName + " 的命令...");
+            cmdProcessor.parseAndWriteCommands(
+                task.preProcessCommands,
+                task.processCommands,
+                taskOutputDir,
+                task.blockName,
+                PathUtils::getBasename(taskDir),
+                originalFileName,
+                !task.archiveProperties.empty() || !task.strucId.empty(),
+                task.archiveProperties,
+                taskFileData.metadata
+            );
+        }
+        
+        // 生成 workflow 文件
+        logger.info("为脚本任务 " + task.blockName + " 生成workflow文件...");
+        if (WorkflowProcesser::generateWorkflow(task, taskOutputDir, taskFileData.defines, config)) {
+            logger.info("Workflow文件生成成功");
+        } else {
+            logger.warning("Workflow文件生成失败");
+        }
+        
+        // 标记任务为已完成
+        TaskUtils::markTaskAsCompleted(taskFileData.filePath, task.blockName);
+        
+        // 添加归档处理逻辑
+        if (!task.archiveProperties.empty() || !task.strucId.empty()) {
+            logger.info("为任务 " + task.blockName + " 准备归档数据文件...");
+            
+            // 创建Archive对象
+            Archive archive(task, taskFileData);
+            
+            // 生成归档JSON文件
+            if (archive.execute(taskOutputDir, originalFileName)) {
+                logger.info("任务 " + task.blockName + " 的归档数据文件已准备就绪，将在计算完成后由banejs处理。");
+            } else {
+                logger.warning("Bane could not prepare archive data file for task " + task.blockName + ".");
+            }
+        }
+        
+        logger.info("脚本任务 " + task.blockName + " 处理完成。");
+        logger.display("Bane: Task " + task.blockName + " done.");
+        return;
+    }
+    
     // 如果是Other任务
     if (task.isOtherTask()) {
         logger.info("处理其他程序任务: " + task.blockName);
@@ -459,7 +594,8 @@ void processTask(TaskInfo& task,
                     PathUtils::getBasename(taskDir),
                     originalFileName,
                     !task.archiveProperties.empty() || !task.strucId.empty(),
-                    task.archiveProperties
+                    task.archiveProperties,
+                    taskFileData.metadata
                 );
             }
             
@@ -682,7 +818,8 @@ void processTask(TaskInfo& task,
             PathUtils::getBasename(taskDir),
             originalFileName,
             !task.archiveProperties.empty() || !task.strucId.empty(),
-            task.archiveProperties
+            task.archiveProperties,
+            taskFileData.metadata
         );
     }
     

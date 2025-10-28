@@ -8,6 +8,7 @@
 #include <fstream>
 #include <sstream>
 #include <sys/stat.h> // For chmod
+#include <algorithm>  // For transform and tolower
 
 CommandProcessor::CommandProcessor(std::string scriptsPath, std::string wfnExamplesPath, std::string externalScriptsPath)
     : scriptsPath_(std::move(scriptsPath)),
@@ -109,7 +110,8 @@ void CommandProcessor::parseAndWriteCommands(const std::vector<std::string>& pre
                                            const std::string& rootName,
                                            const std::string& originName,
                                            bool hasArchive,
-                                           const std::vector<std::string>& archiveProperties)
+                                           const std::vector<std::string>& archiveProperties,
+                                           const std::map<std::string, std::string>& headerVariables)
 {
      if (!PathUtils::directoryExists(outputDir)) {
         if (!PathUtils::createDirectory(outputDir, true)) {
@@ -160,6 +162,29 @@ void CommandProcessor::parseAndWriteCommands(const std::vector<std::string>& pre
             std::string archiveCmd = "banejs --archive " + taskName + "_archive.json -p ../Results/Archive " + taskName + "_" + originName + ".json --shortcut";
             processedPostCmds.push_back("# 执行归档");
             processedPostCmds.push_back(archiveCmd);
+        }
+    }
+    
+    // 检查autorun配置
+    auto autorunIt = headerVariables.find("autorun");
+    if (autorunIt != headerVariables.end()) {
+        std::string autorunValue = StringUtils::strip(autorunIt->second);
+        std::transform(autorunValue.begin(), autorunValue.end(), autorunValue.begin(),
+                     [](unsigned char c){ return std::tolower(c); });
+        
+        if (autorunValue == "true") {
+            // 构建运行脚本命令
+            std::string runScriptPath = PathUtils::joinPath(scriptsPath_, "run.sh");
+            
+            // 检查run.sh文件是否存在
+            if (PathUtils::fileExists(runScriptPath)) {
+                processedPostCmds.push_back("# 执行autorun脚本");
+                std::string autorunCmd = "bash " + runScriptPath;
+                processedPostCmds.push_back(autorunCmd);
+                Logger::getInstance().debug("添加autorun命令: " + autorunCmd);
+            } else {
+                Logger::getInstance().warning("autorun=true但run.sh文件不存在: " + runScriptPath);
+            }
         }
     }
 

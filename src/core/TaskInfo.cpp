@@ -94,11 +94,15 @@ bool TaskInfo::isOrcaTask() const {
 }
 
 bool TaskInfo::isGaussianTask() const {
-    return programType != "orca" && programType != "other";
+    return programType != "orca" && programType != "other" && programType != "script";
 }
 
 bool TaskInfo::isOtherTask() const {
     return programType == "other";
+}
+
+bool TaskInfo::isScriptTask() const {
+    return programType == "script";
 }
 
 bool TaskInfo::hasKeywords() const {

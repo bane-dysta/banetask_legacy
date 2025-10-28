@@ -35,6 +35,7 @@ public:
      * @param originName The original base name of the input structure file (for placeholder substitution).
      * @param hasArchive Whether this task has archive information that needs to be processed.
      * @param archiveProperties The list of archive properties (e.g., soc, freq, tddft).
+     * @param headerVariables YAML header variables from task file (for autorun support).
      */
     void parseAndWriteCommands(const std::vector<std::string>& preCommands,
                                const std::vector<std::string>& postCommands,
@@ -43,7 +44,8 @@ public:
                                const std::string& rootName,
                                const std::string& originName,
                                bool hasArchive = false,
-                               const std::vector<std::string>& archiveProperties = {});
+                               const std::vector<std::string>& archiveProperties = {},
+                               const std::map<std::string, std::string>& headerVariables = {});
 
 private:
     // Type alias for command handler functions

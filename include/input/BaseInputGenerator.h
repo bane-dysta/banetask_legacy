@@ -31,6 +31,25 @@ public:
         int& finalSpin
     );
 
+    /**
+     * 替换模板中的参数标记（通用工具方法）
+     * @param templateContent 模板内容
+     * @param params 参数映射表
+     * @param xyzFile XYZ文件路径
+     * @param charge 电荷
+     * @param multiplicity 自旋多重度
+     * @param geomData 几何数据（可选，用于[geom]占位符）
+     * @return 替换后的内容
+     */
+    static std::string replaceParameters(
+        const std::string& templateContent,
+        const std::map<std::string, std::string>& params,
+        const std::string& xyzFile,
+        int charge,
+        int multiplicity,
+        const GeometryData* geomData = nullptr
+    );
+
 protected:
     /**
      * 解析默认参数字符串
@@ -79,24 +98,6 @@ protected:
         const std::string& suffix = "inp"
     );
     
-    /**
-     * 替换模板中的参数标记（通用版本）
-     * @param templateContent 模板内容
-     * @param params 参数映射表
-     * @param xyzFile XYZ文件路径
-     * @param charge 电荷
-     * @param multiplicity 自旋多重度
-     * @param geomData 几何数据（可选，用于[geom]占位符）
-     * @return 替换后的内容
-     */
-    static std::string replaceParameters(
-        const std::string& templateContent,
-        const std::map<std::string, std::string>& params,
-        const std::string& xyzFile,
-        int charge,
-        int multiplicity,
-        const GeometryData* geomData = nullptr
-    );
 };
 
 #endif // BASE_INPUT_GENERATOR_H

@@ -133,6 +133,7 @@ $任务名称
 %program gaussian      # 默认，Gaussian程序
 %program orca          # ORCA程序
 %program other         # 其他程序
+%program script        # 脚本程序
 ```
 
 #### %extrakeywords - 额外关键词 (ORCA)

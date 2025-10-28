@@ -126,6 +126,9 @@ std::string WorkflowProcesser::getConfFilePath(
         confNames = {"g16.conf", "gaussian.conf"};
     } else if (programType == "orca") {
         confNames = {"orca.conf"};
+    } else if (programType == "script") {
+        confNames = {"script.conf"};
+        logger.debug("script 模式使用程序: script");
     } else if (programType == "other") {
         // 读取 .other_task 文件获取程序名
         std::map<std::string, std::string> otherTaskParams;

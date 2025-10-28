@@ -92,6 +92,12 @@ public:
     bool isOtherTask() const;
     
     /**
+     * 检查任务是否使用Script程序
+     * @return 如果程序类型是script则返回true
+     */
+    bool isScriptTask() const;
+    
+    /**
      * 检查任务是否有关键词
      * @return 如果关键词不为空则返回true
      */
