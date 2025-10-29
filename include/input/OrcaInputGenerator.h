@@ -69,6 +69,12 @@ private:
      * @param maxcore 内存
      */
     static void createOtherTaskFile(const std::string& outputDir, int nprocs, int maxcore);
+    
+    /**
+     * 读取ORCA配置文件
+     * @return 配置键值对映射
+     */
+    static std::map<std::string, std::string> getOrcaConfig();
 };
 
 #endif // ORCA_INPUT_GENERATOR_H 

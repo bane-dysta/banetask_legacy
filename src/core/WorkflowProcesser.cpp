@@ -332,8 +332,11 @@ std::string WorkflowProcesser::generateWorkflowContent(
             }
             outputFileName += "." + outputSuffix;
             
-            // 确定核心数（优先级：other_task的nprocs > task.totcore > 默认值32）
-            int coresValue = 32;
+            // 从配置文件获取默认资源值
+            std::map<std::string, int> defaultResources = getDefaultResources(confConfig);
+            
+            // 确定核心数（优先级：other_task的nprocs > task.totcore > 配置文件默认值）
+            int coresValue = defaultResources["cores"];
             if (programType == "other" && otherTaskParams.find("nprocs") != otherTaskParams.end()) {
                 coresValue = std::stoi(otherTaskParams.at("nprocs"));
             } else if (task.totcore > 0) {
@@ -398,8 +401,11 @@ std::string WorkflowProcesser::generateYamlHeader(
     // 判断是否有 other_task 参数
     bool hasOtherTaskFile = programType == "other" && !otherTaskParams.empty();
     
+    // 从配置文件获取默认资源值
+    std::map<std::string, int> defaultResources = getDefaultResources(confConfig);
+    
     // nprocs
-    int nprocs = 32;  // 默认值
+    int nprocs = defaultResources["cores"];  // 使用配置文件中的默认值
     if (hasOtherTaskFile && otherTaskParams.find("nprocs") != otherTaskParams.end()) {
         nprocs = std::stoi(otherTaskParams.at("nprocs"));
     } else if (task.totcore > 0) {
@@ -408,8 +414,8 @@ std::string WorkflowProcesser::generateYamlHeader(
     ss << "nprocs: " << nprocs << "\n";
     
     // memory 或 maxcore
-    int memory = 96000;  // 默认值
-    int maxcore = 3000;  // 默认值
+    int memory = defaultResources["memory"];  // 使用配置文件中的默认值
+    int maxcore = defaultResources["maxcore"];  // 使用配置文件中的默认值
     
     if (hasOtherTaskFile && otherTaskParams.find("memory") != otherTaskParams.end()) {
         memory = std::stoi(otherTaskParams.at("memory"));
@@ -505,5 +511,39 @@ bool WorkflowProcesser::readOtherTaskParams(const std::string& taskDir, std::map
     }
     
     return !params.empty();
+}
+
+std::map<std::string, int> WorkflowProcesser::getDefaultResources(const std::map<std::string, std::string>& confConfig) {
+    std::map<std::string, int> defaults;
+    
+    // 默认值
+    int defaultCores = 32;
+    int defaultMemory = 96000;
+    int defaultMaxcore = 3000;
+    
+    // 从配置文件读取默认值
+    if (confConfig.find("CONF_CORES") != confConfig.end()) {
+        try {
+            defaultCores = std::stoi(confConfig.at("CONF_CORES"));
+        } catch (const std::exception& e) {
+            // 使用默认值
+        }
+    }
+    
+    if (confConfig.find("CONF_MEMORY") != confConfig.end()) {
+        try {
+            defaultMemory = std::stoi(confConfig.at("CONF_MEMORY"));
+            // 计算 maxcore = CONF_MEMORY / CONF_CORES
+            defaultMaxcore = defaultMemory / defaultCores;
+        } catch (const std::exception& e) {
+            // 使用默认值
+        }
+    }
+    
+    defaults["cores"] = defaultCores;
+    defaults["memory"] = defaultMemory;
+    defaults["maxcore"] = defaultMaxcore;
+    
+    return defaults;
 }
 

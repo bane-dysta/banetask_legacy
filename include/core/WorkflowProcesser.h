@@ -133,6 +133,13 @@ private:
      * @return 是否成功读取
      */
     static bool readOtherTaskParams(const std::string& taskDir, std::map<std::string, std::string>& params);
+    
+    /**
+     * 从配置文件中获取默认资源值
+     * @param confConfig 环境配置键值对
+     * @return 包含 cores, memory, maxcore 的映射
+     */
+    static std::map<std::string, int> getDefaultResources(const std::map<std::string, std::string>& confConfig);
 };
 
 #endif // WORKFLOW_PROCESSER_H

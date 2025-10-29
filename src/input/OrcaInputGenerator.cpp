@@ -2,6 +2,8 @@
 #include "input/BaseInputGenerator.h"
 #include "utils/PathUtils.h"
 #include "utils/StringUtils.h"
+#include "utils/ConfigUtils.h"
+#include "utils/EnvUtils.h"
 #include "Logger.h"
 #include <fstream>
 #include <sstream>
@@ -60,6 +62,29 @@ bool OrcaInputGenerator::createInput(
             // 2. 检查并确保ORCA资源设定
             int nprocs = 32;  // 默认核数
             int maxcore = 3000;  // 默认内存(MB)
+            
+            // 尝试从配置文件读取默认值
+            std::map<std::string, std::string> config = getOrcaConfig();
+            if (!config.empty()) {
+                // 从配置文件获取 CONF_CORES
+                if (config.find("CONF_CORES") != config.end()) {
+                    try {
+                        nprocs = std::stoi(config.at("CONF_CORES"));
+                    } catch (const std::exception& e) {
+                        logger.warning("无法解析 CONF_CORES 值: " + config.at("CONF_CORES"));
+                    }
+                }
+                
+                // 从配置文件获取 CONF_MEMORY 并计算 maxcore
+                if (config.find("CONF_MEMORY") != config.end()) {
+                    try {
+                        int confMemory = std::stoi(config.at("CONF_MEMORY"));
+                        maxcore = confMemory / nprocs;  // maxcore = CONF_MEMORY / CONF_CORES
+                    } catch (const std::exception& e) {
+                        logger.warning("无法解析 CONF_MEMORY 值: " + config.at("CONF_MEMORY"));
+                    }
+                }
+            }
             
             // 如果指定了%control，设置资源
             if (taskInfo.hasControl) {
@@ -156,6 +181,29 @@ bool OrcaInputGenerator::createInput(
     if (success) {
         int nprocs = 32;
         int maxcore = 3000;
+        
+        // 尝试从配置文件读取默认值
+        std::map<std::string, std::string> config = getOrcaConfig();
+        if (!config.empty()) {
+            // 从配置文件获取 CONF_CORES
+            if (config.find("CONF_CORES") != config.end()) {
+                try {
+                    nprocs = std::stoi(config.at("CONF_CORES"));
+                } catch (const std::exception& e) {
+                    logger.warning("无法解析 CONF_CORES 值: " + config.at("CONF_CORES"));
+                }
+            }
+            
+            // 从配置文件获取 CONF_MEMORY 并计算 maxcore
+            if (config.find("CONF_MEMORY") != config.end()) {
+                try {
+                    int confMemory = std::stoi(config.at("CONF_MEMORY"));
+                    maxcore = confMemory / nprocs;  // maxcore = CONF_MEMORY / CONF_CORES
+                } catch (const std::exception& e) {
+                    logger.warning("无法解析 CONF_MEMORY 值: " + config.at("CONF_MEMORY"));
+                }
+            }
+        }
         
         // 如果指定了%control，设置资源
         if (taskInfo.hasControl) {
@@ -375,4 +423,88 @@ void OrcaInputGenerator::createOtherTaskFile(const std::string& outputDir, int n
     } catch (const std::exception& e) {
         logger.warning("Error creating .other_task file: " + std::string(e.what()));
     }
+}
+
+std::map<std::string, std::string> OrcaInputGenerator::getOrcaConfig() {
+    auto& logger = Logger::getInstance();
+    std::map<std::string, std::string> config;
+    
+    // 获取环境配置文件路径
+    std::string envConfPath = ConfigUtils::getConfigValue("BANETASK_ENVCONF_PATH", {});
+    
+    // 如果路径包含波浪号，需要展开
+    if (!envConfPath.empty() && envConfPath[0] == '~') {
+        std::string homeDir = EnvUtils::getHomeDir();
+        if (!homeDir.empty()) {
+            envConfPath = PathUtils::joinPath(homeDir, envConfPath.substr(1));
+        }
+    }
+    
+    // 构建 orca.conf 文件路径
+    std::string confPath = PathUtils::joinPath(envConfPath, "orca.conf");
+    
+    if (PathUtils::fileExists(confPath)) {
+        logger.debug("读取 ORCA 配置文件: " + confPath);
+        
+        std::ifstream file(confPath);
+        if (file.is_open()) {
+            std::string line;
+            std::string currentKey;
+            std::string currentValue;
+            bool inMultiline = false;
+            
+            while (std::getline(file, line)) {
+                // 跳过注释行
+                if (!line.empty() && line[0] == '#') {
+                    continue;
+                }
+                
+                // 如果在多行模式中，优先处理多行内容
+                if (inMultiline) {
+                    // 检查是否结束
+                    if (!line.empty() && line.back() == '\'') {
+                        currentValue += "\n" + line.substr(0, line.size() - 1);  // 去掉结尾的单引号
+                        config[currentKey] = currentValue;
+                        inMultiline = false;
+                        currentValue.clear();
+                        currentKey.clear();
+                    } else {
+                        currentValue += "\n" + line;
+                    }
+                    continue;
+                }
+                
+                // 处理 KEY='multi line value' 格式
+                size_t equalsPos = line.find('=');
+                if (equalsPos != std::string::npos) {
+                    currentKey = StringUtils::strip(line.substr(0, equalsPos));
+                    std::string valuePart = line.substr(equalsPos + 1);
+                    
+                    // 检查是否是单引号开头的多行字符串
+                    if (valuePart.size() >= 1 && valuePart[0] == '\'') {
+                        // 检查是否在单引号内结束
+                        if (valuePart.back() == '\'' && valuePart.size() > 1) {
+                            // 单行单引号值
+                            config[currentKey] = valuePart.substr(1, valuePart.size() - 2);
+                        } else {
+                            // 多行单引号值
+                            currentValue = valuePart.substr(1);  // 去掉开头的单引号
+                            inMultiline = true;
+                        }
+                    } else {
+                        // 单行值
+                        config[currentKey] = StringUtils::strip(valuePart);
+                    }
+                }
+            }
+            file.close();
+            logger.debug("成功读取 ORCA 配置文件，共 " + std::to_string(config.size()) + " 个配置项");
+        } else {
+            logger.warning("无法打开 ORCA 配置文件: " + confPath);
+        }
+    } else {
+        logger.debug("ORCA 配置文件不存在: " + confPath);
+    }
+    
+    return config;
 } 
