@@ -195,18 +195,28 @@ std::map<std::string, std::string> TaskParser::parseDefines(
     endLine = startLine;
     
     for (; endLine < lines.size(); ++endLine) {
-        std::string processedLine = processLine(lines[endLine]);
+        std::string originalLine = lines[endLine];
+        std::string processedLine = processLine(originalLine);
         
         // 如果是空行或$开头的任务块，就结束define解析
         if (processedLine.empty() || isTaskBlockStart(processedLine) != "") {
             break;
         }
         
-        // 检查是否是define下的子项（应该有两个空格缩进）
+        // 检查原始行是否是define下的子项（应该有两个空格缩进）
         // 支持 "  key: value" 格式（标准YAML格式）
-        if (processedLine.size() >= 2 && processedLine[0] == ' ' && processedLine[1] == ' ') {
-            // 去除前两个空格的缩进
-            std::string yamlLine = processedLine.substr(2);
+        // 注意：需要检查原始行来保留前导空格，因为processLine会去除前后空格
+        std::string lineWithoutComment = originalLine;
+        size_t commentPos = lineWithoutComment.find('#');
+        if (commentPos != std::string::npos) {
+            lineWithoutComment = lineWithoutComment.substr(0, commentPos);
+        }
+        
+        // 检查是否有两个空格的前导缩进
+        if (lineWithoutComment.size() >= 2 && 
+            lineWithoutComment[0] == ' ' && lineWithoutComment[1] == ' ') {
+            // 去除前两个空格的缩进，然后处理剩余内容
+            std::string yamlLine = StringUtils::strip(lineWithoutComment.substr(2));
             auto [key, value] = parseYamlLine(yamlLine);
             if (!key.empty()) {
                 defines[key] = value;

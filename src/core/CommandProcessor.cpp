@@ -186,7 +186,7 @@ void CommandProcessor::parseAndWriteCommands(const std::vector<std::string>& pre
             // 检查run.sh文件是否存在
             if (PathUtils::fileExists(runScriptPath)) {
                 processedPostCmds.push_back("# 执行autorun脚本");
-                std::string autorunCmd = "bash " + runScriptPath;
+                std::string autorunCmd = "bash " + runScriptPath + " --path ..";
                 processedPostCmds.push_back(autorunCmd);
                 Logger::getInstance().debug("添加autorun命令: " + autorunCmd);
             } else {

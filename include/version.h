@@ -9,13 +9,19 @@
 #define BANETASK_CITATION_AUTHOR "Chiyuan Wei"
 #define BANETASK_CITATION_VERSION "2.0.1"
 
-// ASCII艺术字
-#define BANETASK_ASCII_ART_1 "╔══╗   ╔══╗ ╔╗   ╦╔════╗╔══╦══╗ ╔══╗ ╔════╗╦ ╔═══"
-#define BANETASK_ASCII_ART_2 "║  ║   ║  ║ ║╚╗  ║║        ║    ║  ║ ║     ║ ║   "
-#define BANETASK_ASCII_ART_3 "╠══╩═╗╔╩══╩╗║ ╚╗ ║╠═══╣    ║   ╔╩══╩╗╚════╗╠═╩══╗"
-#define BANETASK_ASCII_ART_4 "║    ║║    ║║  ╚╗║║        ║   ║    ║     ║║    ║"
-#define BANETASK_ASCII_ART_5 "╚════╝╩    ╩╩   ╚╝╚════╝   ╩   ╩    ╩╚════╝╩    ╩"
+// ASCII艺术字1
+#define BANETASK_ASCII_ART_1 "╔═╗  ╔╗ ╔╗ ╦╔══╗╔╦╦╗ ╔╗ ╔══╗╦╔══"
+#define BANETASK_ASCII_ART_2 "╠═╩╗╔╩╩╗║╚╗║╠═╣  ║║ ╔╩╩╗╚══╗╠╩═╗"
+#define BANETASK_ASCII_ART_3 "╚══╝╩  ╩╩ ╚╝╚══╝ ╩╩ ╩  ╩╚══╝╩  ╩"
 
+// ASCII艺术字2
+// #define BANETASK_ASCII_ART_1 "╔══╗    ╔╗  ╔╗   ╦╔════╗╔══╦══╗  ╔╗  ╔════╗╦ ╔═══"
+// #define BANETASK_ASCII_ART_2 "║  ║   ╔╝╚╗ ║╚╗  ║║        ║    ╔╝╚╗ ║     ║ ║   "
+// #define BANETASK_ASCII_ART_3 "╠══╩═╗╔╩══╩╗║ ╚╗ ║╠═══╣    ║   ╔╩══╩╗╚════╗╠═╩══╗"
+// #define BANETASK_ASCII_ART_4 "║    ║║    ║║  ╚╗║║        ║   ║    ║     ║║    ║"
+// #define BANETASK_ASCII_ART_5 "╚════╝╩    ╩╩   ╚╝╚════╝   ╩   ╩    ╩╚════╝╩    ╩"
+
+// ASCII艺术字3
 #define BANETASK_ASCII_ART_VERSION_1 "██████╗  █████╗ ███╗   ██╗███████╗████████╗ █████╗ ███████╗██╗  ██╗"
 #define BANETASK_ASCII_ART_VERSION_2 "██╔══██╗██╔══██╗████╗  ██║██╔════╝╚══██╔══╝██╔══██╗██╔════╝██║ ██╔╝"
 #define BANETASK_ASCII_ART_VERSION_3 "██████╔╝███████║██╔██╗ ██║█████╗     ██║   ███████║███████╗█████╔╝ "

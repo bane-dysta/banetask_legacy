@@ -448,7 +448,15 @@ GeometryData GeometryProcessor::getGeometryData(const TaskInfo& task,
         }
     } else {
         // get geometry structure from dependent task
-        std::string sourceTaskName = task.source;
+        // For multiple dependencies (e.g., "opt,N+1,N-1"), use the first dependency for geometry
+        std::string sourceTaskName;
+        if (!task.dependencies.empty()) {
+            // Use first dependency task for geometry data
+            sourceTaskName = task.dependencies[0];
+        } else {
+            // Fallback to task.source if dependencies list is empty (should not happen normally)
+            sourceTaskName = task.source;
+        }
         std::string sourceDir = PathUtils::joinPath(taskDir, sourceTaskName);
         std::string prevTaskLog = PathUtils::joinPath(sourceDir, 
             sourceTaskName + "_" + originalFileName + ".log");

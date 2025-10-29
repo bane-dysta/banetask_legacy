@@ -237,9 +237,9 @@ void TaskUtils::redoAllTasks() {
     try {
         int deletedCount = 0;
         
-        // 递归搜索所有 .btstatus 文件
+        // 递归搜索所有 bt.status 文件
         for (const auto& entry : fs::recursive_directory_iterator(".")) {
-            if (entry.path().filename() == ".btstatus") {
+            if (entry.path().filename() == "bt.status") {
                 try {
                     fs::remove(entry.path());
                     std::cout << "已删除: " << entry.path().string() << std::endl;
@@ -251,9 +251,9 @@ void TaskUtils::redoAllTasks() {
         }
         
         if (deletedCount == 0) {
-            std::cout << "未找到任何 .btstatus 文件" << std::endl;
+            std::cout << "未找到任何 bt.status 文件" << std::endl;
         } else {
-            std::cout << "\n共删除 " << deletedCount << " 个 .btstatus 文件" << std::endl;
+            std::cout << "\n共删除 " << deletedCount << " 个 bt.status 文件" << std::endl;
         }
     } catch (const fs::filesystem_error& e) {
         std::cerr << "文件系统错误: " << e.what() << std::endl;
@@ -679,8 +679,8 @@ bool TaskUtils::markTaskAsCompleted(const std::string& btFilePath, const std::st
     // 获取bt文件所在目录
     std::string btDir = PathUtils::getDirname(btFilePath);
     
-    // .btstatus文件路径
-    std::string statusFilePath = PathUtils::joinPath(btDir, ".btstatus");
+    // bt.status文件路径
+    std::string statusFilePath = PathUtils::joinPath(btDir, "bt.status");
     
     // 读取现有内容（如果存在）
     std::string content;
@@ -700,8 +700,8 @@ bool TaskUtils::isTaskCompleted(const std::string& btFilePath, const std::string
     // 获取bt文件所在目录
     std::string btDir = PathUtils::getDirname(btFilePath);
     
-    // .btstatus文件路径
-    std::string statusFilePath = PathUtils::joinPath(btDir, ".btstatus");
+    // bt.status文件路径
+    std::string statusFilePath = PathUtils::joinPath(btDir, "bt.status");
     
     // 检查文件是否存在
     if (!PathUtils::fileExists(statusFilePath)) {
@@ -726,8 +726,8 @@ bool TaskUtils::isTaskCompleted(const std::string& btFilePath, const std::string
 }
 
 bool TaskUtils::clearTaskStatus(const std::string& taskDir, const std::vector<std::string>& taskBlocks) {
-    // .btstatus文件路径
-    std::string statusFilePath = PathUtils::joinPath(taskDir, ".btstatus");
+    // bt.status文件路径
+    std::string statusFilePath = PathUtils::joinPath(taskDir, "bt.status");
     
     // 检查文件是否存在
     if (!PathUtils::fileExists(statusFilePath)) {

@@ -50,8 +50,8 @@ void printUsage(const std::string& programName) {
     logger.display(BANETASK_ASCII_ART_1, Logger::ConsoleColor::CYAN);
     logger.display(BANETASK_ASCII_ART_2, Logger::ConsoleColor::CYAN);
     logger.display(BANETASK_ASCII_ART_3, Logger::ConsoleColor::CYAN);
-    logger.display(BANETASK_ASCII_ART_4, Logger::ConsoleColor::CYAN);
-    logger.display(BANETASK_ASCII_ART_5, Logger::ConsoleColor::CYAN);
+    // logger.display(BANETASK_ASCII_ART_4, Logger::ConsoleColor::CYAN);
+    // logger.display(BANETASK_ASCII_ART_5, Logger::ConsoleColor::CYAN);
     logger.display("banetask v" + std::string(BANETASK_VERSION) + ": " + BANETASK_TITLE, Logger::ConsoleColor::GREEN);
     logger.display("Author: " + std::string(BANETASK_AUTHOR), Logger::ConsoleColor::GREEN);
     logger.display("Feedback: " + std::string(BANETASK_FEEDBACK_URL), Logger::ConsoleColor::GREEN);
@@ -299,12 +299,6 @@ void processTask(TaskInfo& task,
     
     std::string taskOutputDir = PathUtils::joinPath(taskDir, task.blockName);
     auto& logger = Logger::getInstance();
-    
-    // 如果任务已经处理过（.btstatus文件标记），跳过
-    if (TaskUtils::isTaskCompleted(taskFileData.filePath, task.blockName)) {
-        logger.info("任务 " + task.blockName + " 已处理（.btstatus文件标记），跳过。");
-        return;
-    }
     
     // 如果是ORCA任务
     if (task.isOrcaTask()) {
@@ -772,7 +766,7 @@ void processTask(TaskInfo& task,
     
     // 检查几何数据是否有效
     if (!geomData.valid) {
-        logger.warning("Bane could not get geometry data for task " + task.blockName + "for now."); // 将ERROR改为WARNING，因为这可能是依赖问题
+        logger.warning("Bane could not get geometry data for task " + task.blockName + "for now.");
         return;
     }
     
@@ -791,7 +785,12 @@ void processTask(TaskInfo& task,
     logger.debug("shouldUseGuess: " + std::string(shouldUseGuess ? "true" : "false"));
     
     if (shouldUseGuess) {
-        guessTaskName = task.source;
+        // For multiple dependencies (e.g., "opt,N+1,N-1"), use the first dependency for guess
+        if (!task.dependencies.empty()) {
+            guessTaskName = task.dependencies[0];
+        } else {
+            guessTaskName = task.source;
+        }
         logger.info("使用波函数初猜，来源任务: " + guessTaskName);
     }
     
@@ -914,8 +913,18 @@ void processTaskFolder(const std::string& taskFilePath,
     originalFileName = StringUtils::replace(originalFileName, originalFileExt, "");
     logger.debug("原始文件名(无扩展名): " + originalFileName);
     
-    // 处理每个任务
+    // 在处理任务前，先过滤掉已完成的任务（避免不必要的处理）
+    std::vector<TaskInfo> tasksToProcess;
     for (auto& task : taskFileData.tasks) {
+        if (TaskUtils::isTaskCompleted(taskFileData.filePath, task.blockName)) {
+            logger.info("任务 " + task.blockName + " 已处理，跳过。");
+        } else {
+            tasksToProcess.push_back(task);
+        }
+    }
+    
+    // 只处理未完成的任务
+    for (auto& task : tasksToProcess) {
         processTask(task, taskFileData, taskDir, inputFile, originalFileName, cmdProcessor, config);
     }
     
@@ -1003,7 +1012,7 @@ int main(int argc, char* argv[]) {
     } else {
         // 搜索任务文件
         logger.info("在 " + searchPath + " 搜索任务文件...");
-        logger.display("Bane is now searching for task in " + searchPath + "...");
+        logger.display("Bane is now searching for task in " + searchPath);
         taskFiles = findTaskFiles(searchPath);
     }
     
