@@ -19,6 +19,7 @@ public:
      * @param geomData 几何数据
      * @param outputDir 输出目录
      * @param originalFileName 原始文件名
+     * @param originName 源文件名（用于占位符替换）
      * @param defines 变量定义
      * @param config 配置参数
      * @return 是否成功
@@ -28,6 +29,7 @@ public:
         const GeometryData& geomData,
         const std::string& outputDir,
         const std::string& originalFileName,
+        const std::string& originName,
         const std::map<std::string, std::string>& defines,
         const std::map<std::string, std::string>& config
     );

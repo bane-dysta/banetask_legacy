@@ -20,6 +20,7 @@
 #include "Archive.h"
 #include "utils/TaskUtils.h"
 #include "utils/ConfigUtils.h"
+#include "version.h"
 
 // 配置项列表：
 // BANETASK_SCRIPTS_PATH - 脚本路径
@@ -46,16 +47,16 @@ void printUsage(const std::string& programName) {
     std::string baneWfnPath = ConfigUtils::getConfigValue("BANETASK_BANEWFN_PATH", config);
     std::string envConfPath = ConfigUtils::getConfigValue("BANETASK_ENVCONF_PATH", config);
     
-    logger.display("╔═╗    ╔╗  ╔═╗  ╦╔═══╗╔══╦══╗╔═══╗╔═══╗╦ ╔══", Logger::ConsoleColor::CYAN);
-    logger.display("║ ║   ╔╝╚╗ ║ ║  ║║       ║   ║   ║║    ║ ║  ", Logger::ConsoleColor::CYAN);
-    logger.display("╠═╩═╗╔╩══╩╗║ ╚╗ ║║══╣    ║   ╠═══╣╚═══╗╠═╩═╗", Logger::ConsoleColor::CYAN);
-    logger.display("║   ║║    ║║  ║ ║║       ║   ║   ║    ║║   ║", Logger::ConsoleColor::CYAN);
-    logger.display("╚═══╝╩    ╩╩  ╚═╝╚═══╝   ╩   ╩   ╩╚═══╝╩   ╩", Logger::ConsoleColor::CYAN);
-    logger.display("banetask v2.0.0: QM Task Control System", Logger::ConsoleColor::GREEN);
-    logger.display("Author: Bane Dysta", Logger::ConsoleColor::GREEN);
-    logger.display("Feedback: https://gitee.com/bane-dysta/banetask2", Logger::ConsoleColor::GREEN);
+    logger.display(BANETASK_ASCII_ART_1, Logger::ConsoleColor::CYAN);
+    logger.display(BANETASK_ASCII_ART_2, Logger::ConsoleColor::CYAN);
+    logger.display(BANETASK_ASCII_ART_3, Logger::ConsoleColor::CYAN);
+    logger.display(BANETASK_ASCII_ART_4, Logger::ConsoleColor::CYAN);
+    logger.display(BANETASK_ASCII_ART_5, Logger::ConsoleColor::CYAN);
+    logger.display("banetask v" + std::string(BANETASK_VERSION) + ": " + BANETASK_TITLE, Logger::ConsoleColor::GREEN);
+    logger.display("Author: " + std::string(BANETASK_AUTHOR), Logger::ConsoleColor::GREEN);
+    logger.display("Feedback: " + std::string(BANETASK_FEEDBACK_URL), Logger::ConsoleColor::GREEN);
     logger.display("If you would like to cite banetask, you can use:", Logger::ConsoleColor::GREEN);
-    logger.display("Chiyuan Wei, banetask, Version 2.0.0, https://gitee.com/bane-dysta/banetask2 (accessed on 日 月 年)", Logger::ConsoleColor::GREEN);
+    logger.display(std::string(BANETASK_CITATION_AUTHOR) + ", banetask, Version " + BANETASK_CITATION_VERSION + ", " + BANETASK_FEEDBACK_URL + " (accessed on 日 月 年)", Logger::ConsoleColor::GREEN);
     logger.display("");
     logger.display("Usage: " + programName + " [options] [task file path]");
     logger.display("options:");
@@ -88,17 +89,17 @@ void printUsage(const std::string& programName) {
 
 void printVersion() {
     auto& logger = Logger::getInstance();
-    logger.display("██████╗  █████╗ ███╗   ██╗███████╗████████╗ █████╗ ███████╗██╗  ██╗");
-    logger.display("██╔══██╗██╔══██╗████╗  ██║██╔════╝╚══██╔══╝██╔══██╗██╔════╝██║ ██╔╝");
-    logger.display("██████╔╝███████║██╔██╗ ██║█████╗     ██║   ███████║███████╗█████╔╝ ");
-    logger.display("██╔══██╗██╔══██║██║╚██╗██║██╔══╝     ██║   ██╔══██║╚════██║██╔═██╗ ");
-    logger.display("██████╔╝██║  ██║██║ ╚████║███████╗   ██║   ██║  ██║███████║██║  ██╗");
-    logger.display("╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═══╝╚══════╝   ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝");
-    logger.display("Banetask v2.0.0: QM Task Control System");
-    logger.display("Author: Bane Dysta");
-    logger.display("Feedback: https://gitee.com/bane-dysta/banetask2");
+    logger.display(BANETASK_ASCII_ART_VERSION_1);
+    logger.display(BANETASK_ASCII_ART_VERSION_2);
+    logger.display(BANETASK_ASCII_ART_VERSION_3);
+    logger.display(BANETASK_ASCII_ART_VERSION_4);
+    logger.display(BANETASK_ASCII_ART_VERSION_5);
+    logger.display(BANETASK_ASCII_ART_VERSION_6);
+    logger.display("Banetask v" + std::string(BANETASK_VERSION) + ": " + BANETASK_TITLE);
+    logger.display("Author: " + std::string(BANETASK_AUTHOR));
+    logger.display("Feedback: " + std::string(BANETASK_FEEDBACK_URL));
     logger.display("If you would like to cite banetask, you can use:");
-    logger.display("Chiyuan Wei, banetask, Version 1.0.0, https://gitee.com/bane-dysta/banetask2 (accessed on 日 月 年)");
+    logger.display(std::string(BANETASK_CITATION_AUTHOR) + ", banetask, Version " + BANETASK_CITATION_VERSION + ", " + BANETASK_FEEDBACK_URL + " (accessed on 日 月 年)");
 }
 
 // 查找所有任务文件
@@ -512,6 +513,7 @@ void processTask(TaskInfo& task,
             geomData,
             taskOutputDir,
             originalFileName,
+            taskFileData.originName,  // 传递源文件名用于占位符替换
             taskFileData.defines,  // 传递define变量映射
             config  // 传递配置映射
         );
@@ -974,7 +976,14 @@ int main(int argc, char* argv[]) {
     // 初始化日志系统
     Logger::LogLevel fileLogLevel = debugMode ? Logger::LogLevel::DEBUG : Logger::LogLevel::INFO;
     Logger::LogLevel consoleLogLevel = Logger::LogLevel::WARNING;
-    logger.init(logFilePath, fileLogLevel, consoleLogLevel);
+    
+    // 如果是debug模式，同时输出到当前目录的banetask_debug.log
+    if (debugMode) {
+        std::string debugLogPath = PathUtils::joinPath(PathUtils::getCurrentDirectory(), "banetask_debug.log");
+        logger.init(debugLogPath, fileLogLevel, consoleLogLevel);
+    } else {
+        logger.init(logFilePath, fileLogLevel, consoleLogLevel);
+    }
     logger.info("BaneTask 启动");
     
     // 使用ConfigUtils统一获取配置值（优先级：环境变量 > 配置文件 > 默认值）

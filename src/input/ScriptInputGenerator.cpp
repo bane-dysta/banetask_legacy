@@ -1,5 +1,6 @@
 #include "input/ScriptInputGenerator.h"
 #include "input/BaseInputGenerator.h"
+#include "core/CommandProcessor.h"
 #include "utils/StringUtils.h"
 #include "utils/PathUtils.h"
 #include "utils/EnvUtils.h"
@@ -14,6 +15,7 @@ bool ScriptInputGenerator::createScript(
     const GeometryData& geomData,
     const std::string& outputDir,
     const std::string& originalFileName,
+    const std::string& originName,
     const std::map<std::string, std::string>& defines,
     const std::map<std::string, std::string>& config
 ) {
@@ -56,6 +58,13 @@ bool ScriptInputGenerator::createScript(
             0,  // 不需要自旋多重度
             nullptr // 不需要几何数据
         );
+        
+        // 应用CommandProcessor的占位符替换
+        std::string rootName = PathUtils::getBasename(originalFileName);
+        std::string taskName = task.blockName;
+        
+        processedScript = CommandProcessor::substitutePlaceholdersStatic(
+            processedScript, taskName, rootName, originName);
         
         // 应用变量替换
         for (const auto& [key, value] : defines) {

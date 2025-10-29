@@ -32,7 +32,14 @@ std::string CommandProcessor::substitutePlaceholders(const std::string& command,
                                                    const std::string& taskName,
                                                    const std::string& rootName,
                                                    const std::string& originName) {
-    std::string result = command;
+    return substitutePlaceholdersStatic(command, taskName, rootName, originName);
+}
+
+std::string CommandProcessor::substitutePlaceholdersStatic(const std::string& text,
+                                                          const std::string& taskName,
+                                                          const std::string& rootName,
+                                                          const std::string& originName) {
+    std::string result = text;
     // Derive inputname from taskName and originName
     std::string inputName = taskName + "_" + originName;
 

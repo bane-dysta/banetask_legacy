@@ -47,6 +47,20 @@ public:
                                const std::vector<std::string>& archiveProperties = {},
                                const std::map<std::string, std::string>& headerVariables = {});
 
+    /**
+     * @brief Static method to substitute placeholders in any text string.
+     * This provides a unified way to handle placeholder substitution across the codebase.
+     * @param text Text string with placeholders.
+     * @param taskName Current task name.
+     * @param rootName Parent directory name.
+     * @param originName Original input base name.
+     * @return Text string with placeholders replaced.
+     */
+    static std::string substitutePlaceholdersStatic(const std::string& text,
+                                                   const std::string& taskName,
+                                                   const std::string& rootName,
+                                                   const std::string& originName);
+
 private:
     // Type alias for command handler functions
     using CommandHandler = std::function<std::vector<std::string>(const std::string& content)>;

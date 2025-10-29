@@ -28,6 +28,9 @@ public:
     // 文件路径
     std::string filePath;
     
+    // 原始文件名（不含路径和扩展名）
+    std::string originName;
+    
     // 存储解析后的几何数据（键为任务名）
     std::map<std::string, GeometryData> geometryCache;
     

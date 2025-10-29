@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <regex>
 #include <stdexcept>
+#include <filesystem>
 
 // TaskFileData 方法实现
 TaskInfo* TaskFileData::getTaskByName(const std::string& name) {
@@ -82,12 +83,23 @@ TaskFileData TaskParser::parseFile(const std::string& filePath) {
     
     TaskFileData data = parseContent(buffer.str(), filePath);
     data.filePath = filePath;
+    
+    // 设置原始文件名（不含路径和扩展名）
+    std::filesystem::path path(filePath);
+    data.originName = path.stem().string();
+    
     return data;
 }
 
 TaskFileData TaskParser::parseContent(const std::string& content, const std::string& filePath) {
     TaskFileData data;
     data.filePath = filePath;
+    
+    // 设置原始文件名（不含路径和扩展名）
+    if (!filePath.empty()) {
+        std::filesystem::path path(filePath);
+        data.originName = path.stem().string();
+    }
     
     // 将内容拆分为行
     std::vector<std::string> lines;
