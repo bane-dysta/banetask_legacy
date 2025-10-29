@@ -316,7 +316,7 @@ void processTask(TaskInfo& task,
             logger.info("ORCA任务 " + task.blockName + " 不需要生成输入文件。");
             
             // 只处理命令
-            if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+            if (!task.processCommands.empty() || !task.preProcessCommands.empty() || !task.archiveProperties.empty() || !task.strucId.empty()) {
                 logger.info("处理ORCA任务 " + task.blockName + " 的命令...");
                 cmdProcessor.parseAndWriteCommands(
                     task.preProcessCommands,
@@ -385,7 +385,7 @@ void processTask(TaskInfo& task,
         }
         
         // 处理命令
-        if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+        if (!task.processCommands.empty() || !task.preProcessCommands.empty() || !task.archiveProperties.empty() || !task.strucId.empty()) {
             logger.info("处理ORCA任务 " + task.blockName + " 的命令...");
             cmdProcessor.parseAndWriteCommands(
                 task.preProcessCommands,
@@ -446,7 +446,7 @@ void processTask(TaskInfo& task,
             logger.info("脚本任务 " + task.blockName + " 不需要生成输入文件。");
             
             // 只处理命令
-            if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+            if (!task.processCommands.empty() || !task.preProcessCommands.empty() || !task.archiveProperties.empty() || !task.strucId.empty()) {
                 logger.info("处理脚本任务 " + task.blockName + " 的命令...");
                 cmdProcessor.parseAndWriteCommands(
                     task.preProcessCommands,
@@ -518,7 +518,7 @@ void processTask(TaskInfo& task,
         }
         
         // 处理命令
-        if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+        if (!task.processCommands.empty() || !task.preProcessCommands.empty() || !task.archiveProperties.empty() || !task.strucId.empty()) {
             logger.info("处理脚本任务 " + task.blockName + " 的命令...");
             cmdProcessor.parseAndWriteCommands(
                 task.preProcessCommands,
@@ -580,7 +580,7 @@ void processTask(TaskInfo& task,
             logger.info("其他程序任务 " + task.blockName + " 不需要生成输入文件。");
             
             // 只处理命令
-            if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+            if (!task.processCommands.empty() || !task.preProcessCommands.empty() || !task.archiveProperties.empty() || !task.strucId.empty()) {
                 logger.info("处理其他程序任务 " + task.blockName + " 的命令...");
                 cmdProcessor.parseAndWriteCommands(
                     task.preProcessCommands,
@@ -655,7 +655,7 @@ void processTask(TaskInfo& task,
         }
         
         // 处理命令
-        if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+        if (!task.processCommands.empty() || !task.preProcessCommands.empty() || !task.archiveProperties.empty() || !task.strucId.empty()) {
             logger.info("处理其他程序任务 " + task.blockName + " 的命令...");
             cmdProcessor.parseAndWriteCommands(
                 task.preProcessCommands,
@@ -718,7 +718,7 @@ void processTask(TaskInfo& task,
         }
         
         // 只处理命令
-        if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+        if (!task.processCommands.empty() || !task.preProcessCommands.empty() || !task.archiveProperties.empty() || !task.strucId.empty()) {
             logger.info("处理任务 " + task.blockName + " 的命令...");
             cmdProcessor.parseAndWriteCommands(
                 task.preProcessCommands,
@@ -809,7 +809,7 @@ void processTask(TaskInfo& task,
     }
     
     // 处理命令
-    if (!task.processCommands.empty() || !task.preProcessCommands.empty()) {
+    if (!task.processCommands.empty() || !task.preProcessCommands.empty() || !task.archiveProperties.empty() || !task.strucId.empty()) {
         logger.info("处理任务 " + task.blockName + " 的命令...");
         cmdProcessor.parseAndWriteCommands(
             task.preProcessCommands,

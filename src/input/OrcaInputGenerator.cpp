@@ -430,7 +430,9 @@ std::map<std::string, std::string> OrcaInputGenerator::getOrcaConfig() {
     std::map<std::string, std::string> config;
     
     // 获取环境配置文件路径
-    std::string envConfPath = ConfigUtils::getConfigValue("BANETASK_ENVCONF_PATH", {});
+    // 与其它模块保持一致：优先读取 banetask.conf（再由 ConfigUtils 内部处理 环境变量 > 配置文件 > 默认值）
+    std::map<std::string, std::string> globalConfig = ConfigUtils::readConfigFile("banetask.conf");
+    std::string envConfPath = ConfigUtils::getConfigValue("BANETASK_ENVCONF_PATH", globalConfig);
     
     // 如果路径包含波浪号，需要展开
     if (!envConfPath.empty() && envConfPath[0] == '~') {

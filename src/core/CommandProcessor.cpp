@@ -109,7 +109,6 @@ std::vector<std::string> CommandProcessor::handleCommand(const std::string& comm
     return defaultCmds;
 }
 
-
 void CommandProcessor::parseAndWriteCommands(const std::vector<std::string>& preCommands,
                                            const std::vector<std::string>& postCommands,
                                            const std::string& outputDir,

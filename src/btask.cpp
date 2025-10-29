@@ -45,13 +45,15 @@ void createTestFiles() {
         "  DFT-D: em=gd3bj\n"
         "\n"
         "# 几何优化\n"
-        "# 从输入文件获取几何结构\n"
         "$opt\n"
-        "    %source origin\n"
+        "    %source origin  # 从原始文件获取几何结构\n"
         "    %control \n"
         "        totcore 32\n"
         "        totmem 96000 \n"
         "    %keywords \"opt freq [func]/[bset] [scrf] [DFT-D] out=wfn\"\n"
+        "    %preprocess   # 预处理命令，写入pre_comd\n"
+        "        benv xtb\n"
+        "        scripts pregxss -i [inputname].gjf\n"
         "    %process        # 后处理命令，写入comd\n"
         "        scripts fchk \n"
         "        echo pwd\n"
@@ -144,16 +146,14 @@ void createTestFiles() {
         "end\n"
         "    end exkwd\n"
         "\n"
-        "\n"
-        "\n"
         "\n";
 
     std::string xyzContent = 
         "3\n"
         "0 1\n"
-        "O                 -2.68794330    2.84397159    0.00000000\n"
-        "H                 -1.72794330    2.84397159    0.00000000\n"
-        "H                 -3.00839789    3.74890742    0.00000000";
+        "O                 0.00000000 0.00000000 0.22039400\n"
+        "H                 -0.00000000 0.75585400 -0.48157700\n"
+        "H                 -0.00000000 -0.75585400 -0.48157700";
 
     PathUtils::writeStringToFile("test/test.bt", btContent);
     PathUtils::writeStringToFile("test/test.xyz", xyzContent);
