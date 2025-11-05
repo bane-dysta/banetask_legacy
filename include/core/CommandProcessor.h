@@ -113,11 +113,17 @@ private:
      * @param commands Vector of shell command lines to write.
      * @param outputFilePath Path to the output script file (e.g., pre_comd, comd).
      * @param scriptType A comment indicating the script type (e.g., "Pre-command", "Post-command").
+     * @param taskName Optional task name for environment variable setup (used in comd files).
+     * @param rootName Optional root name for environment variable setup (used in comd files).
+     * @param originName Optional origin name for environment variable setup (used in comd files).
      * @return True if writing was successful, false otherwise.
      */
      bool writeScriptFile(const std::vector<std::string>& commands,
                          const std::string& outputFilePath,
-                         const std::string& scriptType);
+                         const std::string& scriptType,
+                         const std::string& taskName = "",
+                         const std::string& rootName = "",
+                         const std::string& originName = "");
 };
 
 #endif // COMMAND_PROCESSOR_H 

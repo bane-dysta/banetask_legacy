@@ -13,9 +13,6 @@
 
 namespace fs = std::filesystem;
 
-// 全局配置
-std::string g_yaml_file;
-
 // 工具函数：分割字符串
 std::vector<std::string> split(const std::string& str, char delimiter) {
     std::vector<std::string> tokens;
@@ -50,12 +47,10 @@ std::string get_yaml_file(const std::string& file) {
     if (!file.empty()) {
         return file;
     }
-    
     const char* env_file = std::getenv("BANEVAR_YAMLFILE");
     if (env_file && strlen(env_file) > 0) {
         return env_file;
     }
-    
     std::cerr << "错误: 未指定文件路径，请使用 --file 参数或设置 $BANEVAR_YAMLFILE 环境变量" << std::endl;
     exit(1);
 }
@@ -63,14 +58,11 @@ std::string get_yaml_file(const std::string& file) {
 // 处理.bt文件，提取YAML头部
 std::string process_bt_file(const std::string& file, bool& is_temp) {
     is_temp = false;
-    
     if (file.size() < 3 || file.substr(file.size() - 3) != ".bt") {
         return file;
     }
     
-    // 创建临时文件
     std::string temp_file = "/tmp/var_bt_" + std::to_string(time(nullptr)) + ".yaml";
-    
     std::ifstream input(file);
     if (!input.is_open()) {
         std::cerr << "错误: 无法打开.bt文件: " << file << std::endl;
@@ -78,25 +70,76 @@ std::string process_bt_file(const std::string& file, bool& is_temp) {
     }
     
     std::ofstream output(temp_file);
-    if (!output.is_open()) {
-        std::cerr << "错误: 无法创建临时文件" << std::endl;
-        exit(1);
-    }
-    
-    // 提取YAML部分（从开始到第一个$之前）
     std::string line;
     while (std::getline(input, line)) {
-        if (line.find('$') != std::string::npos && line.find("$\"") != std::string::npos) {
+        std::string trimmed = line;
+        trimmed.erase(0, trimmed.find_first_not_of(" \t"));
+        if (!trimmed.empty() && trimmed[0] == '$') {
             break;
         }
         output << line << std::endl;
     }
-    
     input.close();
     output.close();
-    
     is_temp = true;
     return temp_file;
+}
+
+// 将修改后的YAML内容写回.bt文件
+void write_bt_file(const std::string& file, const YAML::Node& updated_yaml) {
+    std::ifstream input(file);
+    if (!input.is_open()) {
+        std::cerr << "错误: 无法打开.bt文件: " << file << std::endl;
+        exit(1);
+    }
+    
+    std::vector<std::string> before_yaml;
+    std::vector<std::string> after_dollar;
+    std::string line;
+    bool found_dollar = false;
+    
+    while (std::getline(input, line)) {
+        if (!found_dollar) {
+            std::string trimmed = line;
+            trimmed.erase(0, trimmed.find_first_not_of(" \t"));
+            if (!trimmed.empty() && trimmed[0] == '$') {
+                found_dollar = true;
+                after_dollar.push_back(line);
+            } else {
+                before_yaml.push_back(line);
+            }
+        } else {
+            after_dollar.push_back(line);
+        }
+    }
+    input.close();
+    
+    size_t yaml_start = before_yaml.size();
+    for (size_t i = 0; i < before_yaml.size(); ++i) {
+        std::string trimmed = before_yaml[i];
+        trimmed.erase(0, trimmed.find_first_not_of(" \t"));
+        if (!trimmed.empty() && trimmed[0] != '#' && trimmed.find(':') != std::string::npos) {
+            yaml_start = i;
+            break;
+        }
+    }
+    
+    std::ofstream output(file);
+    for (size_t i = 0; i < yaml_start; ++i) {
+        output << before_yaml[i] << std::endl;
+    }
+    
+    std::stringstream yaml_stream;
+    yaml_stream << updated_yaml;
+    std::string yaml_line;
+    while (std::getline(yaml_stream, yaml_line)) {
+        output << yaml_line << std::endl;
+    }
+    
+    for (const auto& line : after_dollar) {
+        output << line << std::endl;
+    }
+    output.close();
 }
 
 // 确保YAML文件存在
@@ -115,75 +158,86 @@ std::vector<std::string> parse_key_path(const std::string& key) {
     return split(processed_key, '.');
 }
 
-// 从YAML节点获取嵌套值
-YAML::Node get_nested_value(const YAML::Node& node, const std::vector<std::string>& path) {
-    YAML::Node current = node;
-    for (const auto& key : path) {
-        if (!current[key]) {
-            return YAML::Node();
+// 递归提取所有键值对（扁平化）
+void extract_all_kvs(const YAML::Node& node, const std::string& prefix, 
+                     std::map<std::string, std::string>& kvs) {
+    if (node.IsMap()) {
+        for (auto it = node.begin(); it != node.end(); ++it) {
+            std::string key = it->first.as<std::string>();
+            std::string full_key = prefix.empty() ? key : prefix + ":" + key;
+            
+            if (it->second.IsScalar()) {
+                kvs[full_key] = it->second.as<std::string>();
+            } else if (it->second.IsMap()) {
+                extract_all_kvs(it->second, full_key, kvs);
+            }
         }
-        current = current[key];
+    } else if (node.IsScalar()) {
+        kvs[prefix] = node.as<std::string>();
     }
-    return current;
 }
 
-// 设置YAML节点的嵌套值
-void set_nested_value(YAML::Node& node, const std::vector<std::string>& path, const std::string& value) {
-    YAML::Node current = node;
-    for (size_t i = 0; i < path.size() - 1; ++i) {
-        if (!current[path[i]]) {
-            current[path[i]] = YAML::Node(YAML::NodeType::Map);
-        }
-        current = current[path[i]];
-    }
-    current[path.back()] = value;
-}
-
-// 删除嵌套值
-void delete_nested_value(YAML::Node& node, const std::vector<std::string>& path) {
-    if (path.empty()) return;
+// 从键值对重建YAML节点
+YAML::Node rebuild_yaml_from_kvs(const std::map<std::string, std::string>& kvs) {
+    YAML::Node root(YAML::NodeType::Map);
     
-    if (path.size() == 1) {
-        node.remove(path[0]);
-        return;
-    }
-    
-    YAML::Node current = node;
-    for (size_t i = 0; i < path.size() - 1; ++i) {
-        if (!current[path[i]]) {
-            return;
+    for (const auto& kv : kvs) {
+        auto path = parse_key_path(kv.first);
+        if (path.empty()) continue;
+        
+        if (path.size() == 1) {
+            root[path[0]] = kv.second;
+        } else if (path.size() == 2) {
+            if (!root[path[0]].IsDefined()) {
+                root[path[0]] = YAML::Node(YAML::NodeType::Map);
+            }
+            root[path[0]][path[1]] = kv.second;
+        } else if (path.size() == 3) {
+            if (!root[path[0]].IsDefined()) {
+                root[path[0]] = YAML::Node(YAML::NodeType::Map);
+            }
+            if (!root[path[0]][path[1]].IsDefined()) {
+                root[path[0]][path[1]] = YAML::Node(YAML::NodeType::Map);
+            }
+            root[path[0]][path[1]][path[2]] = kv.second;
+        } else if (path.size() == 4) {
+            if (!root[path[0]].IsDefined()) {
+                root[path[0]] = YAML::Node(YAML::NodeType::Map);
+            }
+            if (!root[path[0]][path[1]].IsDefined()) {
+                root[path[0]][path[1]] = YAML::Node(YAML::NodeType::Map);
+            }
+            if (!root[path[0]][path[1]][path[2]].IsDefined()) {
+                root[path[0]][path[1]][path[2]] = YAML::Node(YAML::NodeType::Map);
+            }
+            root[path[0]][path[1]][path[2]][path[3]] = kv.second;
+        } else {
+            std::cerr << "错误: 路径深度 " << path.size() << " 超过支持的最大深度4: " << kv.first << std::endl;
         }
-        current = current[path[i]];
     }
-    current.remove(path.back());
+    return root;
 }
 
 // 执行命令并获取输出
 std::string exec_command(const std::string& cmd) {
     std::array<char, 128> buffer;
     std::string result;
-    
     FILE* pipe = popen(cmd.c_str(), "r");
     if (!pipe) {
         std::cerr << "错误: 命令执行失败: " << cmd << std::endl;
         exit(1);
     }
-    
     while (fgets(buffer.data(), buffer.size(), pipe) != nullptr) {
         result += buffer.data();
     }
-    
     int status = pclose(pipe);
     if (status != 0) {
         std::cerr << "错误: 命令执行失败: " << cmd << std::endl;
         exit(1);
     }
-    
-    // 移除末尾的换行符
     if (!result.empty() && result.back() == '\n') {
         result.pop_back();
     }
-    
     return result;
 }
 
@@ -209,16 +263,15 @@ void write_var(const std::vector<std::string>& args) {
     }
     
     file = get_yaml_file(file);
+    bool is_bt_file = (file.size() >= 3 && file.substr(file.size() - 3) == ".bt");
     
-    // 检查是否尝试写入.bt文件
-    if (file.size() >= 3 && file.substr(file.size() - 3) == ".bt") {
-        std::cerr << "错误: 不能直接写入.bt文件。请编辑源.bt文件或导出到单独的YAML文件" << std::endl;
+    if (!is_bt_file) {
+        ensure_yaml_file(file);
+    } else if (!fs::exists(file)) {
+        std::cerr << "错误: 文件不存在: " << file << std::endl;
         exit(1);
     }
     
-    ensure_yaml_file(file);
-    
-    // 如果指定了exec，执行命令获取值
     if (!exec_cmd.empty()) {
         value = exec_command(exec_cmd);
     }
@@ -228,27 +281,38 @@ void write_var(const std::vector<std::string>& args) {
         exit(1);
     }
     
-    // 加载YAML文件
-    YAML::Node root = YAML::LoadFile(file);
+    YAML::Node root;
+    if (is_bt_file) {
+        bool is_temp = false;
+        std::string actual_file = process_bt_file(file, is_temp);
+        root = YAML::LoadFile(actual_file);
+        if (is_temp) fs::remove(actual_file);
+    } else {
+        root = YAML::LoadFile(file);
+    }
     
-    // 解析键路径
-    auto path = parse_key_path(key);
+    std::map<std::string, std::string> all_kvs;
+    extract_all_kvs(root, "", all_kvs);
     
-    // 检查是否存在
-    YAML::Node existing = get_nested_value(root, path);
-    if (existing) {
+    // Convert dots to colons for consistency (support both formats)
+    std::string lookup_key = replace_all(key, ".", ":");
+    
+    if (all_kvs.find(lookup_key) != all_kvs.end()) {
         std::cerr << "警告: 变量 '" << key << "' 已存在，将被覆盖" << std::endl;
     }
     
-    // 写入值
-    set_nested_value(root, path, value);
+    all_kvs[lookup_key] = value;
+    YAML::Node new_root = rebuild_yaml_from_kvs(all_kvs);
     
-    // 保存文件
-    std::ofstream out(file);
-    out << root;
-    out.close();
+    if (is_bt_file) {
+        write_bt_file(file, new_root);
+    } else {
+        std::ofstream out(file);
+        out << new_root;
+        out.close();
+    }
     
-    std::cout << "已保存: " << key << " = " << value << std::endl;
+    std::cout << "已保存: " << lookup_key << " = " << value << std::endl;
 }
 
 // 读取变量
@@ -269,7 +333,6 @@ void read_var(const std::vector<std::string>& args) {
     }
     
     file = get_yaml_file(file);
-    
     bool is_temp = false;
     std::string actual_file = process_bt_file(file, is_temp);
     
@@ -279,24 +342,24 @@ void read_var(const std::vector<std::string>& args) {
         exit(1);
     }
     
-    // 加载YAML文件
     YAML::Node root = YAML::LoadFile(actual_file);
-    
-    // 解析键路径
-    auto path = parse_key_path(key);
-    YAML::Node result = get_nested_value(root, path);
-    
     if (is_temp) fs::remove(actual_file);
     
-    if (!result || result.IsNull()) {
-        std::cerr << "错误: 变量 '" << key << "' 不存在" << std::endl;
+    std::map<std::string, std::string> all_kvs;
+    extract_all_kvs(root, "", all_kvs);
+    
+    // Convert dots to colons for lookup (support both formats)
+    std::string lookup_key = replace_all(key, ".", ":");
+    
+    if (all_kvs.find(lookup_key) == all_kvs.end()) {
+        std::cerr << "错误: 变量不存在: " << key << std::endl;
         exit(1);
     }
     
-    std::cout << result.as<std::string>() << std::endl;
+    std::cout << all_kvs[lookup_key] << std::endl;
 }
 
-// 读取并删除变量
+// 读取变量并删除（take）
 void take_var(const std::vector<std::string>& args) {
     std::string key, file;
     
@@ -314,56 +377,44 @@ void take_var(const std::vector<std::string>& args) {
     }
     
     file = get_yaml_file(file);
+    bool is_bt_file = (file.size() >= 3 && file.substr(file.size() - 3) == ".bt");
     
-    // 检查是否尝试修改.bt文件
-    if (file.size() >= 3 && file.substr(file.size() - 3) == ".bt") {
-        std::cerr << "错误: 不能从.bt文件删除变量。请编辑源.bt文件" << std::endl;
-        exit(1);
-    }
-    
-    if (!fs::exists(file)) {
-        std::cerr << "错误: 文件不存在: " << file << std::endl;
-        exit(1);
-    }
-    
-    // 加载YAML文件
-    YAML::Node root = YAML::LoadFile(file);
-    
-    // 解析键路径
-    auto path = parse_key_path(key);
-    YAML::Node result = get_nested_value(root, path);
-    
-    if (!result || result.IsNull()) {
-        std::cerr << "错误: 变量 '" << key << "' 不存在" << std::endl;
-        exit(1);
-    }
-    
-    // 输出值
-    std::cout << result.as<std::string>() << std::endl;
-    
-    // 删除变量
-    delete_nested_value(root, path);
-    
-    // 保存文件
-    std::ofstream out(file);
-    out << root;
-    out.close();
-}
-
-// 递归收集所有键值对
-void collect_key_values(const YAML::Node& node, const std::string& prefix, 
-                        std::vector<std::pair<std::string, std::string>>& results) {
-    if (node.IsMap()) {
-        for (auto it = node.begin(); it != node.end(); ++it) {
-            std::string key = it->first.as<std::string>();
-            std::string full_key = prefix.empty() ? key : prefix + ":" + key;
-            
-            if (it->second.IsScalar()) {
-                results.push_back({full_key, it->second.as<std::string>()});
-            } else if (it->second.IsMap()) {
-                collect_key_values(it->second, full_key, results);
-            }
+    YAML::Node root;
+    if (is_bt_file) {
+        bool is_temp = false;
+        std::string actual_file = process_bt_file(file, is_temp);
+        root = YAML::LoadFile(actual_file);
+        if (is_temp) fs::remove(actual_file);
+    } else {
+        if (!fs::exists(file)) {
+            std::cerr << "错误: 文件不存在: " << file << std::endl;
+            exit(1);
         }
+        root = YAML::LoadFile(file);
+    }
+    
+    std::map<std::string, std::string> all_kvs;
+    extract_all_kvs(root, "", all_kvs);
+    
+    // Convert dots to colons for lookup (support both formats)
+    std::string lookup_key = replace_all(key, ".", ":");
+    
+    if (all_kvs.find(lookup_key) == all_kvs.end()) {
+        std::cerr << "错误: 变量不存在: " << key << std::endl;
+        exit(1);
+    }
+    
+    std::cout << all_kvs[lookup_key] << std::endl;
+    
+    all_kvs.erase(lookup_key);
+    YAML::Node new_root = rebuild_yaml_from_kvs(all_kvs);
+    
+    if (is_bt_file) {
+        write_bt_file(file, new_root);
+    } else {
+        std::ofstream out(file);
+        out << new_root;
+        out.close();
     }
 }
 
@@ -378,7 +429,6 @@ void list_vars(const std::vector<std::string>& args) {
     }
     
     file = get_yaml_file(file);
-    
     bool is_temp = false;
     std::string actual_file = process_bt_file(file, is_temp);
     
@@ -388,27 +438,25 @@ void list_vars(const std::vector<std::string>& args) {
         exit(1);
     }
     
-    // 加载YAML文件
     YAML::Node root = YAML::LoadFile(actual_file);
-    
-    std::vector<std::pair<std::string, std::string>> results;
-    collect_key_values(root, "", results);
-    
     if (is_temp) fs::remove(actual_file);
     
-    for (const auto& pair : results) {
-        std::cout << pair.first << "=" << pair.second << std::endl;
+    std::map<std::string, std::string> all_kvs;
+    extract_all_kvs(root, "", all_kvs);
+    
+    for (const auto& kv : all_kvs) {
+        std::cout << kv.first << "=" << kv.second << std::endl;
     }
 }
 
-// 查询变量（支持通配符和键值对匹配）
+// 查询变量（支持通配符）
 void grep_vars(const std::vector<std::string>& args) {
-    std::string pattern, file, value_pattern;
+    std::string pattern, value_pattern, file;
     
     for (size_t i = 0; i < args.size(); ++i) {
         if ((args[i] == "--file" || args[i] == "-f") && i + 1 < args.size()) {
             file = args[++i];
-        } else if ((args[i] == "--value" || args[i] == "-v") && i + 1 < args.size()) {
+        } else if (args[i] == "--value" && i + 1 < args.size()) {
             value_pattern = args[++i];
         } else if (pattern.empty()) {
             pattern = args[i];
@@ -421,7 +469,6 @@ void grep_vars(const std::vector<std::string>& args) {
     }
     
     file = get_yaml_file(file);
-    
     bool is_temp = false;
     std::string actual_file = process_bt_file(file, is_temp);
     
@@ -431,32 +478,33 @@ void grep_vars(const std::vector<std::string>& args) {
         exit(1);
     }
     
-    // 加载YAML文件
     YAML::Node root = YAML::LoadFile(actual_file);
-    
-    std::vector<std::pair<std::string, std::string>> results;
-    collect_key_values(root, "", results);
-    
     if (is_temp) fs::remove(actual_file);
     
-    // 转换键模式通配符为正则表达式
-    std::string regex_pattern = wildcard_to_regex(pattern);
-    std::regex key_re(regex_pattern);
+    std::map<std::string, std::string> all_kvs;
+    extract_all_kvs(root, "", all_kvs);
     
-    // 转换值模式通配符为正则表达式（如果指定了值模式）
+    std::regex key_re(wildcard_to_regex(pattern));
     std::regex value_re;
-    if (!value_pattern.empty()) {
-        std::string value_regex_pattern = wildcard_to_regex(value_pattern);
-        value_re = std::regex(value_regex_pattern);
+    bool has_value_pattern = !value_pattern.empty();
+    if (has_value_pattern) {
+        value_re = std::regex(wildcard_to_regex(value_pattern));
     }
     
-    for (const auto& pair : results) {
-        bool key_matches = std::regex_match(pair.first, key_re);
-        bool value_matches = value_pattern.empty() || std::regex_match(pair.second, value_re);
-        
-        if (key_matches && value_matches) {
-            std::cout << pair.first << "=" << pair.second << std::endl;
+    bool found = false;
+    for (const auto& kv : all_kvs) {
+        if (!std::regex_match(kv.first, key_re)) {
+            continue;
         }
+        if (has_value_pattern && !std::regex_match(kv.second, value_re)) {
+            continue;
+        }
+        std::cout << kv.first << "=" << kv.second << std::endl;
+        found = true;
+    }
+    
+    if (!found) {
+        std::cerr << "没有找到匹配的变量" << std::endl;
     }
 }
 
@@ -468,14 +516,11 @@ void export_region_csv(const std::string& file, const std::string& output, const
     std::vector<std::string> all_fields;
     std::map<std::string, std::map<std::string, std::string>> data;
     
-    // 获取所有region
     for (auto it = root.begin(); it != root.end(); ++it) {
         std::string region = it->first.as<std::string>();
         
-        // 如果有模式，进行匹配
         if (!pattern.empty()) {
-            std::string regex_pattern = wildcard_to_regex(pattern);
-            std::regex re(regex_pattern);
+            std::regex re(wildcard_to_regex(pattern));
             if (!std::regex_match(region, re)) {
                 continue;
             }
@@ -483,17 +528,12 @@ void export_region_csv(const std::string& file, const std::string& output, const
         
         regions.push_back(region);
         
-        // 获取该region下的所有字段
         if (it->second.IsMap()) {
             for (auto field_it = it->second.begin(); field_it != it->second.end(); ++field_it) {
                 std::string field = field_it->first.as<std::string>();
-                
-                // 添加到all_fields（如果不存在）
                 if (std::find(all_fields.begin(), all_fields.end(), field) == all_fields.end()) {
                     all_fields.push_back(field);
                 }
-                
-                // 保存数据
                 if (field_it->second.IsScalar()) {
                     data[region][field] = field_it->second.as<std::string>();
                 }
@@ -506,17 +546,13 @@ void export_region_csv(const std::string& file, const std::string& output, const
         return;
     }
     
-    // 创建CSV文件
     std::ofstream csv_file(output);
-    
-    // 写入标题行
     csv_file << "Region";
     for (const auto& field : all_fields) {
         csv_file << "," << field;
     }
     csv_file << std::endl;
     
-    // 打印表格到屏幕
     std::cout << "导出的数据表格：" << std::endl;
     std::cout << "Region";
     for (const auto& field : all_fields) {
@@ -524,46 +560,34 @@ void export_region_csv(const std::string& file, const std::string& output, const
     }
     std::cout << std::endl;
     
-    // 写入数据行
     for (const auto& region : regions) {
         csv_file << region;
         std::cout << region;
-        
         for (const auto& field : all_fields) {
-            std::string value = "";
-            if (data[region].count(field)) {
-                value = data[region][field];
-            }
+            std::string value = data[region].count(field) ? data[region][field] : "";
             csv_file << "," << value;
             std::cout << "\t" << value;
         }
         csv_file << std::endl;
         std::cout << std::endl;
     }
-    
     csv_file.close();
 }
 
 // 导出normal模式的CSV
 void export_normal_csv(const std::string& file, const std::string& output, const std::string& pattern) {
     YAML::Node root = YAML::LoadFile(file);
-    
     std::vector<std::pair<std::string, std::string>> vars;
     
-    // 获取所有顶级键值对（非对象）
     for (auto it = root.begin(); it != root.end(); ++it) {
         std::string key = it->first.as<std::string>();
-        
         if (it->second.IsScalar()) {
-            // 如果有模式，进行匹配
             if (!pattern.empty()) {
-                std::string regex_pattern = wildcard_to_regex(pattern);
-                std::regex re(regex_pattern);
+                std::regex re(wildcard_to_regex(pattern));
                 if (!std::regex_match(key, re)) {
                     continue;
                 }
             }
-            
             vars.push_back({key, it->second.as<std::string>()});
         }
     }
@@ -573,29 +597,21 @@ void export_normal_csv(const std::string& file, const std::string& output, const
         return;
     }
     
-    // 创建CSV文件
     std::ofstream csv_file(output);
-    
-    // 写入标题行
     csv_file << "Variable,Value" << std::endl;
-    
-    // 打印表格到屏幕
     std::cout << "导出的数据表格：" << std::endl;
     std::cout << "Variable\tValue" << std::endl;
     
-    // 写入数据行
     for (const auto& pair : vars) {
         csv_file << pair.first << "," << pair.second << std::endl;
         std::cout << pair.first << "\t" << pair.second << std::endl;
     }
-    
     csv_file.close();
 }
 
 // CSV导出功能
 void csv_export(const std::vector<std::string>& args) {
-    std::string file, output, pattern;
-    std::string mode;
+    std::string file, output, pattern, mode;
     
     for (size_t i = 0; i < args.size(); ++i) {
         if ((args[i] == "--file" || args[i] == "-f") && i + 1 < args.size()) {
@@ -622,7 +638,6 @@ void csv_export(const std::vector<std::string>& args) {
     
     file = get_yaml_file(file);
     std::string original_file = file;
-    
     bool is_temp = false;
     std::string actual_file = process_bt_file(file, is_temp);
     
@@ -632,12 +647,10 @@ void csv_export(const std::vector<std::string>& args) {
         exit(1);
     }
     
-    // 生成默认输出文件名
     if (output.empty()) {
         std::time_t now = std::time(nullptr);
         char timestamp[32];
         std::strftime(timestamp, sizeof(timestamp), "%Y%m%d_%H%M%S", std::localtime(&now));
-        
         std::string base_name = fs::path(original_file).stem().string();
         output = base_name + "_" + mode + "_" + timestamp + ".csv";
     }
@@ -649,7 +662,6 @@ void csv_export(const std::vector<std::string>& args) {
     }
     
     if (is_temp) fs::remove(actual_file);
-    
     std::cout << std::endl << "CSV已保存到: " << output << std::endl;
 }
 
@@ -696,7 +708,7 @@ void show_help() {
 
 .bt文件支持:
   当指定.bt文件时，会自动提取YAML头部（第一个$之前的部分）进行处理
-  注意：不支持写入或修改.bt文件，仅支持读取操作
+  支持读取、写入和修改操作，会保持文件原有结构（shebang、注释、$之后的内容）
 
 示例:
   var write a --value 1 --file ../var.yaml
@@ -709,9 +721,11 @@ void show_help() {
   var grep region[]:a[] --file ../var.yaml
   var grep ISC_properties[]:T[]:needs_kisc_calculation --value true --file soc.yaml
   
-  # .bt文件读取示例
-  var read "define[0].func" --file SO4_TM.bt
+  # .bt文件示例
+  var read "define:func" --file SO4_TM.bt
+  var write "define:func" --value B3LYP --file SO4_TM.bt
   var list --file SO4_TM.bt
+  var take "define:func" --file SO4_TM.bt
   
   # CSV导出示例
   var csv --region --file var.yaml
@@ -729,7 +743,6 @@ int main(int argc, char* argv[]) {
     
     std::string command = argv[1];
     std::vector<std::string> args;
-    
     for (int i = 2; i < argc; ++i) {
         args.push_back(argv[i]);
     }

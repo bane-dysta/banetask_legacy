@@ -99,12 +99,26 @@ private:
      * @param lines 文件行
      * @param startLine 开始行索引
      * @param endLine 结束行索引（输出参数）
+     * @param filePath 当前文件路径（用于解析相对路径的#INCLUDE）
+     * @param includedDefines 从包含文件中收集的defines（输出参数）
      * @return 解析后的元数据
      */
     std::map<std::string, std::string> parseHeader(
         const std::vector<std::string>& lines, 
         size_t startLine, 
-        size_t& endLine);
+        size_t& endLine,
+        const std::string& filePath = "",
+        std::map<std::string, std::string>* includedDefines = nullptr);
+    
+    /**
+     * 解析被包含的YAML文件
+     * @param includePath 被包含文件的路径
+     * @param baseDir 基础目录（用于解析相对路径）
+     * @return pair，第一个是metadata，第二个是defines
+     */
+    std::pair<std::map<std::string, std::string>, std::map<std::string, std::string>> parseIncludedYamlFile(
+        const std::string& includePath,
+        const std::string& baseDir);
     
     /**
      * 解析define部分

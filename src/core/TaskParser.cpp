@@ -113,21 +113,33 @@ TaskFileData TaskParser::parseContent(const std::string& content, const std::str
     // 处理文件
     size_t currentLine = 0;
     
-    // 解析YAML头部
-    data.metadata = parseHeader(lines, currentLine, currentLine);
+    // 解析YAML头部，同时收集从包含文件中获取的defines
+    std::map<std::string, std::string> includedDefines;
+    data.metadata = parseHeader(lines, currentLine, currentLine, filePath, &includedDefines);
+    
+    // 先合并从包含文件中收集的defines（主文件的defines会覆盖它们）
+    for (const auto& [key, value] : includedDefines) {
+        if (data.defines.find(key) == data.defines.end()) {
+            data.defines[key] = value;
+        }
+    }
     
     // 解析define部分（如果有）
     size_t nextLine = currentLine;
     for (; nextLine < lines.size(); ++nextLine) {
         std::string processedLine = processLine(lines[nextLine]);
         if (processedLine.find("define:") == 0) {
-            data.defines = parseDefines(lines, nextLine + 1, nextLine);
+            std::map<std::string, std::string> localDefines = parseDefines(lines, nextLine + 1, nextLine);
+            // 合并本地defines（本地defines优先，覆盖包含文件的defines）
+            for (const auto& [key, value] : localDefines) {
+                data.defines[key] = value;
+            }
             break;
         }
     }
     
     // 如果没有找到define部分，重置到头部之后
-    if (data.defines.empty()) {
+    if (nextLine == currentLine) {
         nextLine = currentLine;
     }
     
@@ -163,13 +175,53 @@ TaskFileData TaskParser::parseContent(const std::string& content, const std::str
 std::map<std::string, std::string> TaskParser::parseHeader(
     const std::vector<std::string>& lines, 
     size_t startLine, 
-    size_t& endLine) {
+    size_t& endLine,
+    const std::string& filePath,
+    std::map<std::string, std::string>* includedDefines) {
     
     std::map<std::string, std::string> metadata;
     endLine = startLine;
     
+    // 获取基础目录（用于解析相对路径的#INCLUDE）
+    std::string baseDir;
+    if (!filePath.empty()) {
+        baseDir = PathUtils::getDirname(filePath);
+    }
+    
     for (; endLine < lines.size(); ++endLine) {
-        std::string processedLine = processLine(lines[endLine]);
+        std::string originalLine = lines[endLine];
+        std::string processedLine = processLine(originalLine);
+        
+        // 检查是否是#INCLUDE指令（必须在processLine之前检查，因为processLine会移除注释）
+        std::string trimmedOriginal = StringUtils::strip(originalLine);
+        if (trimmedOriginal.find("#INCLUDE") == 0) {
+            // 提取文件路径（去除#INCLUDE前缀和空格）
+            std::string includePath = trimmedOriginal.substr(8); // 跳过"#INCLUDE"
+            includePath = StringUtils::strip(includePath);
+            
+            if (!includePath.empty()) {
+                // 解析被包含的YAML文件（同时获取metadata和defines）
+                auto [includedMetadata, includedDefs] = parseIncludedYamlFile(includePath, baseDir);
+                
+                // 合并metadata（主文件的值优先，不覆盖已存在的键）
+                for (const auto& [key, value] : includedMetadata) {
+                    if (metadata.find(key) == metadata.end()) {
+                        metadata[key] = value;
+                    }
+                }
+                
+                // 收集defines（如果有输出参数）
+                if (includedDefines != nullptr) {
+                    for (const auto& [key, value] : includedDefs) {
+                        // 如果键已存在，不覆盖（主文件的defines优先）
+                        if (includedDefines->find(key) == includedDefines->end()) {
+                            (*includedDefines)[key] = value;
+                        }
+                    }
+                }
+            }
+            continue; // 跳过当前行，继续处理下一行
+        }
         
         // 如果是define:或$开头的任务块，就结束头部解析
         if (processedLine.find("define:") == 0 || isTaskBlockStart(processedLine) != "") {
@@ -184,6 +236,89 @@ std::map<std::string, std::string> TaskParser::parseHeader(
     }
     
     return metadata;
+}
+
+std::pair<std::map<std::string, std::string>, std::map<std::string, std::string>> TaskParser::parseIncludedYamlFile(
+    const std::string& includePath,
+    const std::string& baseDir) {
+    
+    std::map<std::string, std::string> includedMetadata;
+    std::map<std::string, std::string> includedDefines;
+    
+    // 构建完整路径
+    std::string fullPath;
+    if (PathUtils::isAbsolutePath(includePath)) {
+        // 绝对路径
+        fullPath = includePath;
+    } else {
+        // 相对路径，基于baseDir
+        if (!baseDir.empty()) {
+            fullPath = PathUtils::joinPath(baseDir, includePath);
+        } else {
+            fullPath = includePath;
+        }
+    }
+    
+    // 检查文件是否存在
+    if (!PathUtils::fileExists(fullPath)) {
+        Logger::getInstance().warning("Warning: Included YAML file not found: " + fullPath);
+        return {includedMetadata, includedDefines};
+    }
+    
+    // 读取文件内容
+    std::ifstream file(fullPath);
+    if (!file.is_open()) {
+        Logger::getInstance().warning("Warning: Cannot open included YAML file: " + fullPath);
+        return {includedMetadata, includedDefines};
+    }
+    
+    std::stringstream buffer;
+    buffer << file.rdbuf();
+    file.close();
+    
+    std::string content = buffer.str();
+    
+    // 将内容拆分为行
+    std::vector<std::string> lines;
+    std::stringstream ss(content);
+    std::string line;
+    
+    while (std::getline(ss, line)) {
+        lines.push_back(line);
+    }
+    
+    // 解析YAML头部（递归支持#INCLUDE）
+    size_t currentLine = 0;
+    std::map<std::string, std::string> nestedDefines;
+    includedMetadata = parseHeader(lines, currentLine, currentLine, fullPath, &nestedDefines);
+    
+    // 合并嵌套的defines
+    for (const auto& [key, value] : nestedDefines) {
+        includedDefines[key] = value;
+    }
+    
+    // 解析define部分（如果有）
+    size_t nextLine = currentLine;
+    for (; nextLine < lines.size(); ++nextLine) {
+        std::string processedLine = processLine(lines[nextLine]);
+        if (processedLine.find("define:") == 0) {
+            size_t defineEndLine = nextLine;
+            std::map<std::string, std::string> defines = parseDefines(lines, nextLine + 1, defineEndLine);
+            // 合并defines（主文件的defines优先）
+            for (const auto& [key, value] : defines) {
+                if (includedDefines.find(key) == includedDefines.end()) {
+                    includedDefines[key] = value;
+                }
+            }
+            break;
+        }
+        // 如果遇到任务块，停止搜索
+        if (isTaskBlockStart(processedLine) != "") {
+            break;
+        }
+    }
+    
+    return {includedMetadata, includedDefines};
 }
 
 std::map<std::string, std::string> TaskParser::parseDefines(

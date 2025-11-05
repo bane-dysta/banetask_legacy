@@ -196,7 +196,7 @@ void CommandProcessor::parseAndWriteCommands(const std::vector<std::string>& pre
 
     if (!processedPreCmds.empty()) {
         std::string preCmdPath = PathUtils::joinPath(outputDir, "pre_comd");
-        if(!writeScriptFile(processedPreCmds, preCmdPath, "Pre-command")){
+        if(!writeScriptFile(processedPreCmds, preCmdPath, "Pre-command", taskName, rootName, originName)){
              Logger::getInstance().error("Error writing pre-command script: " + preCmdPath);
         } else {
             Logger::getInstance().info("Pre-commands written to: " + preCmdPath);
@@ -209,7 +209,7 @@ void CommandProcessor::parseAndWriteCommands(const std::vector<std::string>& pre
 
     if (!processedPostCmds.empty()) {
         std::string postCmdPath = PathUtils::joinPath(outputDir, "comd");
-         if(!writeScriptFile(processedPostCmds, postCmdPath, "Post-command")){
+         if(!writeScriptFile(processedPostCmds, postCmdPath, "Post-command", taskName, rootName, originName)){
               Logger::getInstance().error("Error writing post-command script: " + postCmdPath);
          } else {
              Logger::getInstance().info("Post-commands written to: " + postCmdPath);
@@ -223,7 +223,10 @@ void CommandProcessor::parseAndWriteCommands(const std::vector<std::string>& pre
 
 bool CommandProcessor::writeScriptFile(const std::vector<std::string>& commands,
                                       const std::string& outputFilePath,
-                                      const std::string& scriptType)
+                                      const std::string& scriptType,
+                                      const std::string& taskName,
+                                      const std::string& rootName,
+                                      const std::string& originName)
 {
     std::ofstream outfile(outputFilePath);
     if (!outfile.is_open()) {
@@ -240,6 +243,16 @@ bool CommandProcessor::writeScriptFile(const std::vector<std::string>& commands,
     // source external目录下的env.sh
     outfile << "# 加载外部程序环境变量\n";
     outfile << "source \"" << externalScriptsPath_ << "/env.sh\"\n";
+    
+    // 添加任务相关的环境变量（适用于Pre-command和Post-command）
+    if (!taskName.empty()) {
+        std::string inputName = taskName + "_" + originName;
+        outfile << "\n# 任务相关环境变量\n";
+        outfile << "export BANETASK_TASKNAME=\"" << taskName << "\"\n";
+        outfile << "export BANETASK_ORIGINNAME=\"" << originName << "\"\n";
+        outfile << "export BANETASK_INPUTNAME=\"" << inputName << "\"\n";
+    }
+    
     outfile << "\n";
 
     // Write processed commands
