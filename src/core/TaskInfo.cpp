@@ -19,7 +19,8 @@ TaskInfo::TaskInfo() :
     orcaBlock(""),
     totcore(0),
     totmem(0),
-    hasControl(false) {
+    hasControl(false),
+    runifdef("") {
 }
 
 TaskInfo::~TaskInfo() {
@@ -39,7 +40,8 @@ TaskInfo::TaskInfo(const std::string& name, const std::string& program) :
     orcaBlock(""),
     totcore(0),
     totmem(0),
-    hasControl(false) {
+    hasControl(false),
+    runifdef("") {
 }
 
 TaskInfo::TaskInfo(const TaskInfo& other) :
@@ -61,7 +63,8 @@ TaskInfo::TaskInfo(const TaskInfo& other) :
     orcaBlock(other.orcaBlock),
     totcore(other.totcore),
     totmem(other.totmem),
-    hasControl(other.hasControl) {
+    hasControl(other.hasControl),
+    runifdef(other.runifdef) {
 }
 
 TaskInfo& TaskInfo::operator=(const TaskInfo& other) {
@@ -85,6 +88,7 @@ TaskInfo& TaskInfo::operator=(const TaskInfo& other) {
         totcore = other.totcore;
         totmem = other.totmem;
         hasControl = other.hasControl;
+        runifdef = other.runifdef;
     }
     return *this;
 }
@@ -137,6 +141,11 @@ void TaskInfo::applyVariables(const std::map<std::string, std::string>& variable
     // 应用变量到ORCA块
     if (!orcaBlock.empty()) {
         orcaBlock = replaceVariables(orcaBlock, variables);
+    }
+    
+    // 应用变量到runifdef
+    if (!runifdef.empty()) {
+        runifdef = replaceVariables(runifdef, variables);
     }
 }
 

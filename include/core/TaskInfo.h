@@ -45,6 +45,7 @@ public:
     int totcore;                             // 总核心数
     int totmem;                              // 总内存(MB)
     bool hasControl;                          // 是否有%control字段
+    std::string runifdef;                     // 条件运行字段，如果包含[]则跳过此块
     
     /**
      * 默认构造函数

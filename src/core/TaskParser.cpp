@@ -151,6 +151,16 @@ TaskFileData TaskParser::parseContent(const std::string& content, const std::str
         if (!taskName.empty()) {
             size_t blockEndLine = currentLine;
             TaskInfo task = parseTaskBlock(lines, currentLine, blockEndLine, data.defines);
+            
+            // 检查 runifdef 条件：如果包含 [ 和 ]，说明占位符未被替换，跳过此块
+            if (!task.runifdef.empty() && 
+                task.runifdef.find('[') != std::string::npos && 
+                task.runifdef.find(']') != std::string::npos) {
+                // 跳过此任务块
+                currentLine = blockEndLine;
+                continue;
+            }
+            
             data.tasks.push_back(task);
             currentLine = blockEndLine;
         } else {
@@ -599,6 +609,14 @@ TaskInfo TaskParser::parseTaskBlock(
                             } catch (const std::exception& e) {
                                 // 忽略转换错误
                             }
+                        }
+                    }
+                    // 解析 runifdef
+                    else if (controlProcessedLine.find("runifdef") == 0) {
+                        auto parts = StringUtils::split(controlProcessedLine, ' ');
+                        if (parts.size() > 1) {
+                            task.runifdef = parts[1];
+                            task.hasControl = true;
                         }
                     }
                 }
