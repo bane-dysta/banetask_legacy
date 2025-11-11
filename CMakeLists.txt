@@ -73,26 +73,8 @@ else()
     target_link_libraries(banetask PRIVATE banetask_lib Threads::Threads)
 endif()
 
-# btask辅助程序
-add_executable(btask
-    src/btask.cpp
-    src/utils/StringUtils.cpp
-    src/utils/PathUtils.cpp
-    src/utils/EnvUtils.cpp
-    src/utils/TaskUtils.cpp
-    src/utils/ConfigUtils.cpp
-    src/utils/TerminalUtils.cpp
-    src/Logger.cpp
-)
-
-# 根据BUILD_STATIC选项决定链接方式
-if(BUILD_STATIC AND PTHREAD_STATIC_LIB)
-    # 使用完全静态链接
-    target_link_libraries(btask PRIVATE -static banetask_lib ${PTHREAD_STATIC_LIB})
-else()
-    target_link_libraries(btask PRIVATE banetask_lib Threads::Threads)
-endif()
-
+# btool 辅助工具集合
+add_subdirectory(tools)
 
 # banetrans转换程序已完成历史使命，不再编译
 # add_executable(banetrans ${PROJECT_SOURCE_DIR}/src/banetrans.cpp)
@@ -172,29 +154,49 @@ file(MAKE_DIRECTORY ${PROJECT_SOURCE_DIR}/src/utils)
 file(MAKE_DIRECTORY ${PROJECT_SOURCE_DIR}/include/utils)
 
 # 安装规则
-install(TARGETS banetask DESTINATION bin)
-install(TARGETS btask DESTINATION bin)
+install(TARGETS banetask btask DESTINATION bin)
 # install(TARGETS banetrans DESTINATION bin)
 
 # 安装配置目录下的所有内容
-install(DIRECTORY ${SCRIPTS_DIR}/ DESTINATION share/banetask/scripts)
-install(DIRECTORY ${WFN_EXAMPLES_DIR}/ DESTINATION share/banetask/wfn_examples)
-install(DIRECTORY ${EXTERNAL_SCRIPTS_DIR}/ DESTINATION share/banetask/external_scripts)
+# install(DIRECTORY ${SCRIPTS_DIR}/ DESTINATION share/banetask/scripts)
+# install(DIRECTORY ${WFN_EXAMPLES_DIR}/ DESTINATION share/banetask/wfn_examples)
+# install(DIRECTORY ${EXTERNAL_SCRIPTS_DIR}/ DESTINATION share/banetask/external_scripts)
 
 # 安装环境变量配置文件
-install(FILES "${CONF_DIR}/env.sh" DESTINATION share/banetask)
+# install(FILES "${CONF_DIR}/env.sh" DESTINATION share/banetask)
 
 # 安装头文件（如果库也要安装，取消注释此部分）
-# install(DIRECTORY ${PROJECT_SOURCE_DIR}/include/ DESTINATION include/banetask)
+install(DIRECTORY ${PROJECT_SOURCE_DIR}/include/ DESTINATION include/banetask)
 
 # 安装库文件（如果需要）
-# install(TARGETS banetask_lib DESTINATION lib)
+install(TARGETS banetask_lib DESTINATION lib)
 
 # 创建软链接让系统可以找到环境变量（可选）
-install(CODE "execute_process(COMMAND ln -sf /usr/share/banetask/scripts $ENV{HOME}/.local/share/banetask_scripts RESULT_VARIABLE ln_result ERROR_VARIABLE ln_error)
-               if(NOT ln_result EQUAL 0)
-                 message(WARNING \"Failed to create symbolic link: \${ln_error}\")
-               endif()")
+# install(CODE "execute_process(COMMAND ln -sf /usr/share/banetask/scripts $ENV{HOME}/.local/share/banetask_scripts RESULT_VARIABLE ln_result ERROR_VARIABLE ln_error)
+#                if(NOT ln_result EQUAL 0)
+#                  message(WARNING \"Failed to create symbolic link: \${ln_error}\")
+#                endif()")
+
+# 在 ~/.banetask 创建 banetask.conf 的符号链接
+install(CODE "
+    execute_process(
+        COMMAND ${CMAKE_COMMAND} -E make_directory $ENV{HOME}/.banetask
+        RESULT_VARIABLE mkdir_result
+        ERROR_VARIABLE mkdir_error
+    )
+    if(NOT mkdir_result EQUAL 0)
+        message(WARNING \"Failed to create ~/.banetask directory: \${mkdir_error}\")
+    else()
+        execute_process(
+            COMMAND ${CMAKE_COMMAND} -E create_symlink ${CMAKE_CURRENT_SOURCE_DIR}/src/banetask.conf $ENV{HOME}/.banetask/banetask.conf
+            RESULT_VARIABLE ln_result
+            ERROR_VARIABLE ln_error
+        )
+        if(NOT ln_result EQUAL 0)
+            message(WARNING \"Failed to create symbolic link: \${ln_error}\")
+        endif()
+    endif()
+")
 
 # 生成默认配置文件（如果需要）
 set(CONFIG_CONTENT "# BaneTask配置文件

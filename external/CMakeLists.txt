@@ -36,7 +36,8 @@ add_subdirectory(var)
 add_subdirectory(banewfn)
 
 # 创建安装目标
-install(TARGETS baneov ofakeg var banewfn
+# banewfn 在自己的 CMakeLists.txt 中已经定义了安装规则，这里不再重复安装
+install(TARGETS baneov ofakeg var
     RUNTIME DESTINATION bin
     COMPONENT external_tools
 )
