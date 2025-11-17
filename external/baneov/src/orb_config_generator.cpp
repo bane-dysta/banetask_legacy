@@ -44,6 +44,7 @@ bool OrbConfigGenerator::scanCubFiles(const std::string& directory) {
     }
     
     std::cout << "找到 " << parsedFiles_.size() << " 个.cub文件" << std::endl;
+    sortParsedFiles();
     
     // 识别激发态配对
     identifyExcitedStatePairs();
@@ -576,4 +577,66 @@ std::string OrbConfigGenerator::escapeJSON(const std::string& str) {
     }
     
     return result;
+}
+
+void OrbConfigGenerator::sortParsedFiles() {
+    std::stable_sort(parsedFiles_.begin(), parsedFiles_.end(),
+        [this](const ParsedFileName& lhs, const ParsedFileName& rhs) {
+            auto lhsRank = getTailRank(lhs);
+            auto rhsRank = getTailRank(rhs);
+            
+            if (lhsRank && rhsRank) {
+                if (*lhsRank != *rhsRank) {
+                    return *lhsRank < *rhsRank;
+                }
+            } else if (lhsRank) {
+                return true;
+            } else if (rhsRank) {
+                return false;
+            }
+            
+            return lhs.fullName < rhs.fullName;
+        });
+}
+
+std::optional<int> OrbConfigGenerator::getTailRank(const ParsedFileName& parsed) const {
+    if (parsed.fields.empty()) {
+        return std::nullopt;
+    }
+    
+    const std::string& tail = parsed.fields.back();
+    
+    if (tail.rfind("oH", 0) == 0) {
+        if (tail.size() == 2) {
+            return 0;
+        }
+        const std::string suffix = tail.substr(2);
+        if (!suffix.empty()) {
+            try {
+                int offset = std::stoi(suffix);
+                return -offset;
+            } catch (...) {
+                return std::nullopt;
+            }
+        }
+        return std::nullopt;
+    }
+    
+    if (tail.rfind("oL", 0) == 0) {
+        if (tail.size() == 2) {
+            return 1;
+        }
+        const std::string suffix = tail.substr(2);
+        if (!suffix.empty()) {
+            try {
+                int offset = std::stoi(suffix);
+                return 1 + offset;
+            } catch (...) {
+                return std::nullopt;
+            }
+        }
+        return std::nullopt;
+    }
+    
+    return std::nullopt;
 }

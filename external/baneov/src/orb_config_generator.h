@@ -80,6 +80,8 @@ private:
     // JSON生成
     std::string generateJSON();
     std::string escapeJSON(const std::string& str);
+    void sortParsedFiles();
+    std::optional<int> getTailRank(const ParsedFileName& parsed) const;
     
     // 成员变量
     std::vector<ParsedFileName> parsedFiles_;
@@ -91,7 +93,7 @@ private:
     std::string defaultColor1_;
     std::string defaultColor2_;
     
-    // 从log文件提取的数据
+    // 从log文件提取的数据 
     struct ExcitedStateData {
         std::string wavelength;
         std::string fValue;
