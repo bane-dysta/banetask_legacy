@@ -81,6 +81,7 @@ public:
 void listTemplates(TemplateManager& manager);
 void listTemplatesByCategory(TemplateManager& manager);
 void mergeTemplates(const std::vector<std::string>& templateNames, const std::string& outputFile);
+void generateDefineForFile(const std::string& btFile, const std::string& varTemplateName);
 
 } // namespace btool
 

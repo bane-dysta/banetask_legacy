@@ -273,10 +273,10 @@ void InteractiveTemplateSelector::displayTemplateList() {
     std::cout << "\n操作说明:\n";
     std::cout << "  ↑/↓  移动光标\n";
     std::cout << "  Space 选择/取消模板\n";
-    std::cout << "  Enter 预览已选模板\n";
+    std::cout << "  p     预览已选模板\n";
     std::cout << "  v     设置变量\n";
     std::cout << "  t     选择变量模板\n";
-    std::cout << "  g     生成任务文件\n";
+    std::cout << "  Enter 生成任务文件\n";
     std::cout << "  q     退出\n";
 }
 
@@ -300,7 +300,8 @@ void InteractiveTemplateSelector::displayPreview() {
     std::cout << "\n操作说明:\n";
     std::cout << "  Esc   返回模板选择\n";
     std::cout << "  v     设置变量\n";
-    std::cout << "  g     生成任务文件\n";
+    std::cout << "  t     选择变量模板\n";
+    std::cout << "  Enter 生成任务文件\n";
     std::cout << "  q     退出\n";
 }
 
@@ -369,8 +370,12 @@ bool InteractiveTemplateSelector::handleInput(int key) {
             case 'V':
                 setVariables();
                 return true;
-            case 'g':
-            case 'G':
+            case 't':
+            case 'T':
+                showingVariableTemplates = true;
+                return true;
+            case 13:
+            case 10:
                 generateTaskFile();
                 return true;
             case 'q':
@@ -431,8 +436,8 @@ bool InteractiveTemplateSelector::handleInput(int key) {
             case ' ':
                 toggleCurrentTemplate();
                 return true;
-            case 13:
-            case 10:
+            case 'p':
+            case 'P':
                 showPreview();
                 return true;
             case 'v':
@@ -443,8 +448,8 @@ bool InteractiveTemplateSelector::handleInput(int key) {
             case 'T':
                 showingVariableTemplates = true;
                 return true;
-            case 'g':
-            case 'G':
+            case 13:
+            case 10:
                 generateTaskFile();
                 return true;
             case 'q':
@@ -627,7 +632,7 @@ void InteractiveTemplateSelector::generateTaskFile() {
     std::cout << "\n按 q 退出，按任意键继续编辑...";
     int key = TerminalUtils::getChar();
     if (key == 'q' || key == 'Q') {
-        TerminalUtils::hideCursor();
+        TerminalUtils::showCursor();
         exit(0);
     }
     TerminalUtils::hideCursor();

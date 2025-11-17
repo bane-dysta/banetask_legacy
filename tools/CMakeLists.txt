@@ -5,7 +5,6 @@ cmake_minimum_required(VERSION 3.10)
 set(BTOOL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/btool)
 
 add_library(btool STATIC
-    ${BTOOL_DIR}/CLI.cpp
     ${BTOOL_DIR}/Project.cpp
     ${BTOOL_DIR}/Updater.cpp
     ${BTOOL_DIR}/Templates.cpp

@@ -106,7 +106,6 @@ inline void createTestFiles() {
         "            baneov -l *.log\n"
         "            cat << EOF > orb_viewer.bat\n"
         "            \"D:\\FMBA\\VSscripts\\.conda\\python.exe\" \"D:\\ChemicalPrograms\\Orb_Viewer\\quick_start.py\" -c orb-viewer-config.json\n"
-        "            orb_viewer.bat\n"
         "            EOF\n"
         "            mkdir -p cdft ../Results\n"
         "            mv *.cub orb-viewer-config.json *.bat cdft\n"

@@ -1,4 +1,5 @@
 #include "Templates.h"
+#include "Interactive.h"
 
 #include <algorithm>
 
@@ -258,9 +259,9 @@ void TaskBlockMerger::replaceSection(std::vector<std::string>& block, size_t sta
     newSection.push_back(headerLine);
     std::string trimmedHeader = StringUtils::strip(headerLine);
     std::string headerTag = trimmedHeader.substr(0, trimmedHeader.find(' ') == std::string::npos ? trimmedHeader.size() : trimmedHeader.find(' '));
-    const bool isProcess = (headerTag == "%process");
+    const bool isIndentedSection = (headerTag == "%process" || headerTag == "%preprocess");
     for (const auto& el : elements) {
-        if (isProcess) {
+        if (isIndentedSection) {
             newSection.push_back(std::string("        ") + el);
         } else {
             newSection.push_back(el);
@@ -519,6 +520,143 @@ void mergeTemplates(const std::vector<std::string>& templateNames, const std::st
         } else {
             std::cerr << "错误: 无法写入输出文件 " << outputFile << std::endl;
         }
+    }
+}
+
+void generateDefineForFile(const std::string& btFile, const std::string& varTemplateName) {
+    // 读取 bt 文件
+    std::string btContent;
+    if (!PathUtils::readFileToString(btFile, btContent)) {
+        std::cerr << "错误: 无法读取文件 " << btFile << std::endl;
+        return;
+    }
+
+    // 提取变量
+    std::regex pattern(R"(\[([^\]]+)\])");
+    std::set<std::string> usedVariables;
+    std::sregex_iterator iter(btContent.begin(), btContent.end(), pattern);
+    std::sregex_iterator end;
+    std::set<std::string> reservedKeywords = {
+        "inputname", "taskname", "rootname", "originname"
+    };
+    for (; iter != end; ++iter) {
+        std::string varName = StringUtils::strip(iter->str(1));
+        if (!varName.empty() && reservedKeywords.find(varName) == reservedKeywords.end()) {
+            usedVariables.insert(varName);
+        }
+    }
+
+    if (usedVariables.empty()) {
+        std::cout << "文件 " << btFile << " 中没有需要定义的变量" << std::endl;
+        return;
+    }
+
+    // 加载变量模板
+    std::map<std::string, std::string> config = ConfigUtils::readConfigFile("banetask.conf");
+    std::string templatePath = EnvUtils::get("BANETASK_TEMPLATE_PATH",
+                              config.count("BANETASK_TEMPLATE_PATH") ? config["BANETASK_TEMPLATE_PATH"] : "./conf/bt_templates");
+    
+    VariableTemplateManager varTemplateManager(templatePath);
+    const auto& varTemplates = varTemplateManager.getTemplates();
+    
+    // 查找指定的变量模板
+    const VariableTemplate* targetTemplate = nullptr;
+    for (const auto& tmpl : varTemplates) {
+        if (tmpl.getName() == varTemplateName) {
+            targetTemplate = &tmpl;
+            break;
+        }
+    }
+
+    if (!targetTemplate) {
+        std::cerr << "错误: 未找到变量模板 '" << varTemplateName << "'" << std::endl;
+        return;
+    }
+
+    // 获取变量值
+    const auto& templateVars = targetTemplate->getVariables();
+    std::map<std::string, std::string> variables;
+    for (const auto& var : usedVariables) {
+        if (templateVars.count(var)) {
+            variables[var] = templateVars.at(var);
+        } else {
+            variables[var] = "";
+        }
+    }
+
+    // 生成 define 部分
+    std::vector<std::string> defineLines;
+    defineLines.push_back("define:");
+    for (const auto& var : usedVariables) {
+        std::string value = variables.count(var) ? variables[var] : "";
+        if (value.empty()) {
+            defineLines.push_back("  " + var + ": ");
+        } else if (value.find('\n') != std::string::npos) {
+            defineLines.push_back("  " + var + ": |");
+            std::vector<std::string> lines = StringUtils::split(value, '\n');
+            for (const auto& line : lines) {
+                defineLines.push_back("    " + line);
+            }
+        } else if (value.find_first_of(":{}[]#,&*!|>'\"%@`") != std::string::npos) {
+            defineLines.push_back("  " + var + ": \"" + value + "\"");
+        } else {
+            defineLines.push_back("  " + var + ": " + value);
+        }
+    }
+    std::string defineSection = StringUtils::join(defineLines, "\n");
+
+    // 检查文件是否已经有 define 部分
+    std::vector<std::string> lines = StringUtils::split(btContent, '\n');
+    size_t defineLineIdx = std::string::npos;
+    
+    // 查找 define: 所在的行
+    for (size_t i = 0; i < lines.size(); i++) {
+        std::string line = StringUtils::strip(lines[i]);
+        if (line == "define:") {
+            defineLineIdx = i;
+            break;
+        }
+    }
+    
+    std::string newContent;
+    if (defineLineIdx != std::string::npos) {
+        // 如果已有 define 部分，替换它
+        // 从 define: 行之后查找结束位置（空行或 $ 开头的任务块）
+        size_t endLineIdx = defineLineIdx + 1;
+        for (; endLineIdx < lines.size(); endLineIdx++) {
+            std::string line = StringUtils::strip(lines[endLineIdx]);
+            if (line.empty() || (line.length() > 0 && line[0] == '$')) {
+                break;
+            }
+        }
+        
+        // 重建文件内容
+        std::vector<std::string> newLines;
+        // 添加 define 之前的内容
+        for (size_t i = 0; i < defineLineIdx; i++) {
+            newLines.push_back(lines[i]);
+        }
+        // 添加新的 define 部分
+        std::vector<std::string> defineLines = StringUtils::split(defineSection, '\n');
+        newLines.insert(newLines.end(), defineLines.begin(), defineLines.end());
+        // 添加空行
+        newLines.push_back("");
+        // 添加 define 之后的内容（跳过原来的 define 部分）
+        for (size_t i = endLineIdx; i < lines.size(); i++) {
+            newLines.push_back(lines[i]);
+        }
+        
+        newContent = StringUtils::join(newLines, "\n");
+    } else {
+        // 如果没有 define 部分，添加到文件开头
+        newContent = defineSection + "\n\n" + btContent;
+    }
+
+    // 写入文件
+    if (PathUtils::writeStringToFile(btFile, newContent)) {
+        std::cout << "已为文件 " << btFile << " 生成 define 部分（使用变量模板: " << varTemplateName << "）" << std::endl;
+    } else {
+        std::cerr << "错误: 无法写入文件 " << btFile << std::endl;
     }
 }
 

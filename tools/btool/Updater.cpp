@@ -74,6 +74,7 @@ void updateMode(const std::string& btFilePath) {
                     totalTasks++;
                     if (PathUtils::fileExists(comdPath)) {
                         std::cout << "Executing bash comd in directory " << taskBlockDir << std::endl;
+                        TaskUtils::executeCommand(taskBlockDir, "rm *.bwrk");
                         if (TaskUtils::executeCommand(taskBlockDir, "bash comd")) {
                             successCount++;
                         } else {
