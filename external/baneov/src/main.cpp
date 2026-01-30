@@ -59,7 +59,7 @@ int main(int argc, char* argv[]) {
     }
     
     std::cout << "========================================\n";
-    std::cout << "Orb Viewer 配置生成器 (C++版本)\n";
+    std::cout << "     Orb Viewer config generator\n";
     std::cout << "========================================\n\n";
     
     std::cout << "配置参数:\n";
@@ -81,24 +81,22 @@ int main(int argc, char* argv[]) {
     generator.setColor2(color2);
     
     // 扫描文件
-    std::cout << "步骤 1: 扫描.cub文件...\n";
+    std::cout << ">>> Scanning .cub files...\n";
     if (!generator.scanCubFiles(directory)) {
-        std::cerr << "扫描失败!" << std::endl;
+        std::cerr << "Scanning failed!" << std::endl;
         return 1;
     }
     std::cout << std::endl;
     
     // 生成配置
-    std::cout << "步骤 2: 生成配置文件...\n";
+    std::cout << ">>> Generating config file...\n";
     if (!generator.generateConfig(outputFile)) {
-        std::cerr << "生成配置失败!" << std::endl;
+        std::cerr << "Failed to generate config file!" << std::endl;
         return 1;
     }
     std::cout << std::endl;
     
-    std::cout << "========================================\n";
-    std::cout << "配置文件生成成功!\n";
-    std::cout << "========================================\n";
+    std::cout << "Config file generated successfully!\n";
     
     return 0;
 }

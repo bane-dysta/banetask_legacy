@@ -24,6 +24,8 @@ CommandProcessor::CommandProcessor(std::string scriptsPath, std::string wfnExamp
     commandDispatch_["copy"] = [this](const std::string& c){ return parseCopy(c); };
     commandDispatch_["banewfn"] = [this](const std::string& c){ return parseBanewfn(c); };
     commandDispatch_["analysis"] = [this](const std::string& c){ return parseAnalysis(c); };
+    commandDispatch_["results"] = [this](const std::string& c){ return parseResult(c); };
+    commandDispatch_["result"] = [this](const std::string& c){ return parseResult(c); };
     commandDispatch_["benv"] = [this](const std::string& c){ return parseBenv(c); };
     // defaultHandler is called when no key matches
 }
@@ -439,6 +441,29 @@ std::vector<std::string> CommandProcessor::parseAnalysis(const std::string& cont
         Logger::getInstance().warning("未知的分析类型: " + analysisType);
     }
     
+    return commands;
+}
+
+std::vector<std::string> CommandProcessor::parseResult(const std::string& content) {
+    std::vector<std::string> commands;
+
+    std::string trimmedContent = StringUtils::strip(content);
+    if (trimmedContent.empty()) {
+        Logger::getInstance().warning("result命令需要至少一个参数用于复制。");
+        return commands;
+    }
+
+    commands.push_back("mkdir -p ../Results/[inputname]");
+
+    std::vector<std::string> parts = StringUtils::split(trimmedContent, ' ');
+    for (const auto& part : parts) {
+        std::string source = StringUtils::strip(part);
+        if (source.empty()) {
+            continue;
+        }
+        commands.push_back("cp -r " + source + " \"../Results/[inputname]/\"");
+    }
+
     return commands;
 }
 

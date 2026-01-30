@@ -301,8 +301,20 @@ bool TaskInfo::applyModValuesAndLog(int originalCharge, int originalSpin,
     if (modified) {
         Logger& logger = Logger::getInstance();
         logger.display("taskInfo.modValues: final charge=" + std::to_string(finalCharge) + 
-                      ", final spin=" + std::to_string(finalSpin));
+                      ", final spin=" + std::to_string(finalSpin), Logger::ConsoleColor::CYAN);
     }
     
     return modified;
-} 
+}
+
+bool TaskInfo::shouldSkipByRunIfDef() const {
+    // 没有设置 runifdef 时，永远不跳过
+    if (runifdef.empty()) {
+        return false;
+    }
+
+    // 策略：如果 runifdef 中仍然包含 [ 和 ]，说明占位符尚未被替换，
+    // 通常表示对应的 define 未定义，此时跳过该任务块
+    return (runifdef.find('[') != std::string::npos &&
+            runifdef.find(']') != std::string::npos);
+}

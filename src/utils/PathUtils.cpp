@@ -389,6 +389,67 @@ bool PathUtils::writeStringToFile(const std::string& filePath, const std::string
     return !file.fail();
 }
 
+
+bool PathUtils::readLastLines(const std::string& filePath, size_t maxLines, std::vector<std::string>& lines) {
+    lines.clear();
+    if (maxLines == 0) {
+        return true;
+    }
+    if (!fileExists(filePath)) {
+        return false;
+    }
+
+    std::ifstream file(filePath, std::ios::in | std::ios::binary);
+    if (!file) {
+        return false;
+    }
+
+    file.seekg(0, std::ios::end);
+    std::streamoff pos = file.tellg();
+    if (pos <= 0) {
+        return false;
+    }
+
+    constexpr std::streamoff kBlockSize = 4096;
+
+    std::string current;
+    current.reserve(256);
+
+    while (pos > 0 && lines.size() < maxLines) {
+        std::streamoff readSize = std::min(kBlockSize, pos);
+        pos -= readSize;
+        file.seekg(pos);
+
+        std::string block(static_cast<size_t>(readSize), '\0');
+        file.read(block.data(), readSize);
+        if (!file) {
+            break;
+        }
+
+        for (std::streamoff i = readSize; i-- > 0;) {
+            char c = block[static_cast<size_t>(i)];
+            if (c == '\n') {
+                std::reverse(current.begin(), current.end());
+                if (!current.empty() && current.back() == '\r') current.pop_back();
+                lines.push_back(current);
+                current.clear();
+                if (lines.size() >= maxLines) break;
+            } else {
+                current.push_back(c);
+            }
+        }
+    }
+
+    if (lines.size() < maxLines && !current.empty()) {
+        std::reverse(current.begin(), current.end());
+        if (!current.empty() && current.back() == '\r') current.pop_back();
+        lines.push_back(current);
+    }
+
+    std::reverse(lines.begin(), lines.end());
+    return !lines.empty();
+}
+
 bool PathUtils::readLastLine(const std::string& filePath, std::string& lastLine) {
     if (!fileExists(filePath)) {
         return false;

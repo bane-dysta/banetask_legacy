@@ -104,6 +104,7 @@ private:
     std::vector<std::string> parseCopy(const std::string& content);
     std::vector<std::string> parseBanewfn(const std::string& content);
     std::vector<std::string> parseAnalysis(const std::string& content);
+    std::vector<std::string> parseResult(const std::string& content);
     std::vector<std::string> parseBenv(const std::string& content);
     std::vector<std::string> defaultHandler(const std::string& command); // Handles plain commands
 

@@ -3,6 +3,7 @@
 
 #include <string>
 #include <vector>
+#include <cstddef>
 
 /**
  * @class PathUtils
@@ -135,6 +136,15 @@ public:
      * @return 是否成功读取
      */
     static bool readLastLine(const std::string& filePath, std::string& lastLine);
+
+    /**
+     * 读取文件最后若干行（高效尾部读取）
+     * @param filePath 文件路径
+     * @param maxLines 最多读取的行数
+     * @param lines 输出的行（按文件自然顺序）
+     * @return 是否成功读取
+     */
+    static bool readLastLines(const std::string& filePath, size_t maxLines, std::vector<std::string>& lines);
     
     /**
      * 移动文件

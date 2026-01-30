@@ -3,3 +3,6 @@ build/*
 */abort/*
 *.a
 test/*
+*.tar.gz
+*.tar.xz
+*.tgz

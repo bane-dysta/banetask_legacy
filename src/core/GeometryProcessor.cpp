@@ -11,17 +11,115 @@
 #include <regex>
 #include <iomanip>  // for std::setprecision
 #include <cstdlib>  // for system call
+#include <map>
+
+namespace {
+// Write parsed key/value pairs into normalize.yaml and ensure extra.yaml includes it.
+void appendNormalizeDefines(const std::string& filePath,
+                            const std::map<std::string, std::string>& kvPairs) {
+    if (kvPairs.empty()) {
+        return;
+    }
+
+    auto& logger = Logger::getInstance();
+    std::string baseDir = PathUtils::getDirname(filePath);
+    std::string definePath = PathUtils::joinPath(baseDir, "extra.yaml");
+    std::string normalizePath = PathUtils::joinPath(baseDir, "normalize.yaml");
+    std::string legacyNormalizePath = PathUtils::joinPath(baseDir, "normalize.yaml");
+
+    // 写 normalize.yaml（新名字）
+    std::ostringstream oss;
+    oss << "define:\n";
+    for (const auto& [key, value] : kvPairs) {
+        oss << "  " << key << ": " << value << "\n";
+    }
+    const std::string content = oss.str();
+
+    if (!PathUtils::writeStringToFile(normalizePath, content)) {
+        logger.warning("Cannot write normalize.yaml at " + normalizePath);
+        return;
+    }
+
+    // 兼容：同时写旧的 normalize.yaml，避免旧流程/脚本依赖该文件名
+    PathUtils::writeStringToFile(legacyNormalizePath, content);
+
+    // 更新 extra.yaml 的 INCLUDE：优先使用 normalize.yaml
+    std::string defineContent;
+    PathUtils::readFileToString(definePath, defineContent);
+
+    const std::string newInclude = "#INCLUDE normalize.yaml";
+    const std::string oldInclude = "#INCLUDE normalize.yaml";
+
+    if (defineContent.find(newInclude) != std::string::npos) {
+        return; // 已包含新名字
+    }
+
+    if (defineContent.find(oldInclude) != std::string::npos) {
+        defineContent = StringUtils::replace(defineContent, oldInclude, newInclude);
+        PathUtils::writeStringToFile(definePath, defineContent);
+        return;
+    }
+
+    // 都没有则追加
+    std::ofstream defineFile(definePath, std::ios::app);
+    if (!defineFile.is_open()) {
+        logger.warning("Cannot open or create extra.yaml at " + definePath);
+        return;
+    }
+    defineFile << "\n" << newInclude << "\n";
+}
+
+}  // namespace
 
 GeometryData GeometryProcessor::extractGeometryData(const std::string& filePath) {
     GeometryData data;
-    std::ifstream file(filePath);
-    if (!file.is_open()) {
-        auto& logger = Logger::getInstance();
-        logger.error("Cannot open file: " + filePath);
-        return data; // return invalid data
+    auto& logger = Logger::getInstance();
+
+    // 1) 先尝试读取文件尾部（通常最后一个几何块在尾部附近）
+    std::vector<std::string> lines;
+    constexpr size_t kTailLines = 20000; // 足够覆盖多数优化/频率/收敛输出（仍比整文件小很多）
+    bool tailOk = PathUtils::readLastLines(filePath, kTailLines, lines);
+
+    auto tryParse = [&](const std::vector<std::string>& buf) -> bool {
+        if (buf.empty()) return false;
+
+        // 查找最后的几何结构块
+        size_t lastGeomStartLine = std::string::npos;
+        for (int i = static_cast<int>(buf.size()) - 1; i >= 0; --i) {
+            if (buf[static_cast<size_t>(i)].find("Standard orientation:") != std::string::npos ||
+                buf[static_cast<size_t>(i)].find("Input orientation:") != std::string::npos) {
+                lastGeomStartLine = static_cast<size_t>(i);
+                break;
+            }
+        }
+
+        if (lastGeomStartLine == std::string::npos) {
+            return false;
+        }
+
+        if (!parseGeometryBlock(buf, lastGeomStartLine, data.coordinates)) {
+            return false;
+        }
+
+        auto [charge, multiplicity] = findChargeMultiplicity(buf);
+        data.charge = charge;
+        data.spinMultiplicity = multiplicity;
+        data.valid = true;
+        return true;
+    };
+
+    if (tailOk && tryParse(lines)) {
+        return data;
     }
 
-    std::vector<std::string> lines;
+    // 2) fallback：尾部没找到时再读取全文件（保持旧行为）
+    std::ifstream file(filePath);
+    if (!file.is_open()) {
+        logger.error("Cannot open file: " + filePath);
+        return data; // invalid
+    }
+
+    lines.clear();
     std::string line;
     while (std::getline(file, line)) {
         lines.push_back(line);
@@ -29,42 +127,18 @@ GeometryData GeometryProcessor::extractGeometryData(const std::string& filePath)
     file.close();
 
     if (lines.empty()) {
-        auto& logger = Logger::getInstance();
         logger.error("File is empty: " + filePath);
-        return data; // return invalid data
+        return data; // invalid
     }
 
-    // 查找最后的几何结构块
-    size_t lastGeomStartLine = std::string::npos;
-    for (int i = lines.size() - 1; i >= 0; --i) {
-        if (lines[i].find("Standard orientation:") != std::string::npos ||
-            lines[i].find("Input orientation:") != std::string::npos) {
-            lastGeomStartLine = static_cast<size_t>(i);
-            break;
-        }
+    if (!tryParse(lines)) {
+        logger.error("Geometry block not found or failed to parse in: " + filePath);
+        data.valid = false;
     }
 
-    if (lastGeomStartLine == std::string::npos) {
-        auto& logger = Logger::getInstance();
-        logger.error("Geometry block not found in: " + filePath);
-        return data; // return invalid data
-    }
-
-    // 解析几何结构
-    if (!parseGeometryBlock(lines, lastGeomStartLine, data.coordinates)) {
-        auto& logger = Logger::getInstance();
-        logger.error("Failed to parse geometry block in: " + filePath);
-        return data; // return invalid data
-    }
-
-    // 解析电荷和自旋多重度
-    auto [charge, multiplicity] = findChargeMultiplicity(lines);
-    data.charge = charge;
-    data.spinMultiplicity = multiplicity;
-
-    data.valid = true; // mark data as valid
     return data;
 }
+
 
 GeometryData GeometryProcessor::extractFromFile(const std::string& filePath) {
     auto& logger = Logger::getInstance();
@@ -224,28 +298,57 @@ GeometryData GeometryProcessor::extractFromFile(const std::string& filePath) {
                     }
                 }
                 
-                // if second line has exactly two integers, parse as charge and spin multiplicity
-                if (nonEmptyParts.size() == 2) {
+                // first two tokens as charge/spin if valid integers
+                if (nonEmptyParts.size() >= 2) {
                     try {
                         int charge = std::stoi(nonEmptyParts[0]);
                         int spin = std::stoi(nonEmptyParts[1]);
                         data.charge = charge;
                         data.spinMultiplicity = spin;
-                        // only output warning when spin multiplicity is not 1
                         if (spin != 1) {
                             logger.warning("Non-singlet spin value (" + std::to_string(spin) + ") read from XYZ file: " + filePath);
                         }
                     } catch (const std::exception& e) {
-                        // if parsing fails, use default values
                         data.charge = 0;
                         data.spinMultiplicity = 1;
                         logger.warning("Failed to parse charge&spin line, using default values (0, 1): " + std::string(e.what()));
                     }
                 } else {
-                    // if second line is not two integers, use default values
+                    // not enough tokens, use defaults
                     data.charge = 0;
                     data.spinMultiplicity = 1;
                     logger.warning("charge&spin line is not valid format, using default values (0, 1)");
+                }
+
+                // parse remaining tokens as key=value pairs
+                std::map<std::string, std::string> extraDefines;
+                if (nonEmptyParts.size() > 2) {
+                    for (size_t i = 2; i < nonEmptyParts.size(); ++i) {
+                        const std::string& token = nonEmptyParts[i];
+                        size_t eqPos = token.find('=');
+                        if (eqPos != std::string::npos && eqPos > 0 && eqPos + 1 < token.size()) {
+                            std::string key = StringUtils::strip(token.substr(0, eqPos));
+                            std::string value = StringUtils::strip(token.substr(eqPos + 1));
+                            if (!key.empty()) {
+                                extraDefines[key] = value;
+                            }
+                        }
+                    }
+                }
+
+                // display parsed key-value pairs in cyan
+                if (!extraDefines.empty()) {
+                    std::ostringstream oss;
+                    oss << "GeometryProcessor.extractFromFile: Parsed XYZ extra defines: ";
+                    bool first = true;
+                    for (const auto& [k, v] : extraDefines) {
+                        if (!first) {
+                            oss << ", ";
+                        }
+                        oss << k << "=" << v;
+                        first = false;
+                    }
+                    logger.display(oss.str(), Logger::ConsoleColor::CYAN);
                 }
                 
                 data.coordinates.clear();
@@ -259,6 +362,9 @@ GeometryData GeometryProcessor::extractFromFile(const std::string& filePath) {
                 }
                 
                 data.valid = !data.coordinates.empty();
+                if (data.valid) {
+                    appendNormalizeDefines(filePath, extraDefines);
+                }
                 return data;
             } catch (const std::exception& e) {
                 logger.error("Error parsing XYZ file: " + std::string(e.what()) + " in file: " + filePath);
@@ -440,7 +546,7 @@ GeometryData GeometryProcessor::getGeometryData(const TaskInfo& task,
                 
                 if (PathUtils::fileExists(filePath)) {
                     std::string destPath = PathUtils::joinPath(failDir, 
-                        PathUtils::getBasename(filePath) + "." + ext);
+                        PathUtils::getBasename(filePath));
                     
                     PathUtils::moveFile(filePath, destPath);
                 }

@@ -2,6 +2,8 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <unordered_set>
+#include <unordered_map>
 #include <unistd.h>
 #include <linux/limits.h>
 #include "core/TaskParser.h"
@@ -29,6 +31,30 @@
 // BANETASK_TASK_PATH - 任务搜索路径
 // BANETASK_LOG_PATH - 日志输出路径（如未设置则使用BANETASK_TASK_PATH
 // 使用ConfigUtils统一处理配置文件读取
+
+// -----------------------------
+// CLI Run Modes
+// -----------------------------
+// FULL:
+//   - 生成输入文件（如需要）
+//   - 生成 pre_comd / comd
+//   - 生成 workflow（.bwrk）
+//   - 写入 bt.status（用于跳过重复生成）
+//
+// COMD_ONLY:
+//   - 只重新生成 pre_comd / comd（以及归档 JSON，如果需要）
+//   - 不生成 workflow（避免产生新的 .bwrk 文件）
+//   - 不修改 bt.status
+//   - 默认只对 bt.status 中已存在的任务块生效（即已生成过工作流的任务）
+
+enum class RunMode {
+    FULL = 0,
+    COMD_ONLY = 1
+};
+
+struct BaneTaskCliOptions {
+    RunMode mode = RunMode::FULL;
+};
 
 void printUsage(const std::string& programName) {
     auto& logger = Logger::getInstance();
@@ -64,6 +90,7 @@ void printUsage(const std::string& programName) {
     logger.display("  -v, --version    show version information");
     logger.display("  -l, --log        specify log file path");
     logger.display("  -d, --debug      enable debug log");
+    logger.display("  --comd-only      only regenerate command scripts (pre_comd/comd); do not create .bwrk or touch bt.status");
     logger.display("If no task file path is specified, the program will search for .bt files in the task search path and its subdirectories.");
     logger.display("");
     logger.display("search path: current directory > banetask directory > ~/.banetask > /etc/banetask");
@@ -213,6 +240,8 @@ bool checkDependencyComplete(const std::string& taskDir,
                              const std::map<std::string, std::string>& config,
                              std::string& infoMessage) {
     auto& logger = Logger::getInstance();
+    // 依赖完成状态缓存：同一轮运行中避免重复扫描相同 log
+    static std::unordered_map<std::string, bool> completionCache;
     
     logger.debug("检查任务 '" + task.blockName + "' 的依赖");
     logger.debug("task.source: '" + task.source + "'");
@@ -267,7 +296,17 @@ bool checkDependencyComplete(const std::string& taskDir,
         }
         
         // 使用TaskUtils统一检查任务完成状态（自动识别Gaussian或ORCA）
-        bool foundTermination = TaskUtils::checkTaskCompletion(prevTaskLog, checkLastLineOnly);
+        bool foundTermination = false;
+        auto itCache = completionCache.find(prevTaskLog);
+        if (itCache != completionCache.end() && itCache->second) {
+            foundTermination = true;
+            logger.debug("依赖日志已在缓存中标记为完成: " + prevTaskLog);
+        } else {
+            foundTermination = TaskUtils::checkTaskCompletion(prevTaskLog, checkLastLineOnly);
+            if (foundTermination) {
+                completionCache[prevTaskLog] = true; // 只缓存成功，避免阻塞后续变为完成的情况
+            }
+        }
         
         if (checkLastLineOnly) {
             logger.debug("检查最后一行是否包含任务完成标志");
@@ -295,10 +334,134 @@ void processTask(TaskInfo& task,
                  const std::string& inputFile, 
                  const std::string& originalFileName,
                  CommandProcessor& cmdProcessor,
-                 const std::map<std::string, std::string>& config) {
+                 const std::map<std::string, std::string>& config,
+                 const BaneTaskCliOptions& options) {
     
     std::string taskOutputDir = PathUtils::joinPath(taskDir, task.blockName);
     auto& logger = Logger::getInstance();
+
+    // ------------------------------------------------------------
+    // COMD_ONLY: 只重新生成命令脚本（pre_comd/comd），不生成 .bwrk
+    // ------------------------------------------------------------
+    if (options.mode == RunMode::COMD_ONLY) {
+        logger.info("COMD-only: 更新任务 '" + task.blockName + "' 的命令脚本（不生成workflow/.bwrk）");
+
+        const bool hasArchive = (!task.archiveProperties.empty() || !task.strucId.empty());
+        const bool hasAnyCmdWork = (!task.processCommands.empty() || !task.preProcessCommands.empty() || hasArchive);
+
+        if (hasAnyCmdWork) {
+            logger.info("COMD-only: 生成/覆盖 pre_comd/comd ...");
+
+            // 兼容历史行为：不同任务类型/needsInput 的 headerVariables 传递策略保持一致
+            const std::string rootName = PathUtils::getBasename(taskDir);
+
+            if (task.isScriptTask()) {
+                cmdProcessor.parseAndWriteCommands(
+                    task.preProcessCommands,
+                    task.processCommands,
+                    taskOutputDir,
+                    task.blockName,
+                    rootName,
+                    originalFileName,
+                    hasArchive,
+                    task.archiveProperties,
+                    taskFileData.metadata
+                );
+            } else if (task.isOrcaTask()) {
+                if (!task.needsInput()) {
+                    cmdProcessor.parseAndWriteCommands(
+                        task.preProcessCommands,
+                        task.processCommands,
+                        taskOutputDir,
+                        task.blockName,
+                        rootName,
+                        originalFileName,
+                        hasArchive,
+                        task.archiveProperties,
+                        taskFileData.metadata
+                    );
+                } else {
+                    cmdProcessor.parseAndWriteCommands(
+                        task.preProcessCommands,
+                        task.processCommands,
+                        taskOutputDir,
+                        task.blockName,
+                        rootName,
+                        originalFileName,
+                        hasArchive,
+                        task.archiveProperties
+                    );
+                }
+            } else if (task.isOtherTask()) {
+                if (!task.needsInput()) {
+                    cmdProcessor.parseAndWriteCommands(
+                        task.preProcessCommands,
+                        task.processCommands,
+                        taskOutputDir,
+                        task.blockName,
+                        rootName,
+                        originalFileName,
+                        hasArchive,
+                        task.archiveProperties,
+                        taskFileData.metadata
+                    );
+                } else {
+                    cmdProcessor.parseAndWriteCommands(
+                        task.preProcessCommands,
+                        task.processCommands,
+                        taskOutputDir,
+                        task.blockName,
+                        rootName,
+                        originalFileName,
+                        hasArchive,
+                        task.archiveProperties
+                    );
+                }
+            } else {
+                // 默认：Gaussian（以及其他未显式识别的类型）
+                if (task.needsInput()) {
+                    cmdProcessor.parseAndWriteCommands(
+                        task.preProcessCommands,
+                        task.processCommands,
+                        taskOutputDir,
+                        task.blockName,
+                        rootName,
+                        originalFileName,
+                        hasArchive,
+                        task.archiveProperties,
+                        taskFileData.metadata
+                    );
+                } else {
+                    cmdProcessor.parseAndWriteCommands(
+                        task.preProcessCommands,
+                        task.processCommands,
+                        taskOutputDir,
+                        task.blockName,
+                        rootName,
+                        originalFileName,
+                        hasArchive,
+                        task.archiveProperties
+                    );
+                }
+            }
+        } else {
+            logger.info("COMD-only: 任务 '" + task.blockName + "' 无命令/归档配置，跳过。");
+        }
+
+        // 归档 JSON：命令脚本里会引用 *_archive.json，因此这里也同步更新
+        if (hasArchive) {
+            logger.info("COMD-only: 更新归档 JSON ...");
+            Archive archive(task, taskFileData);
+            if (archive.execute(taskOutputDir, originalFileName)) {
+                logger.info("COMD-only: 归档 JSON 更新完成");
+            } else {
+                logger.warning("COMD-only: 归档 JSON 更新失败");
+            }
+        }
+
+        logger.display("Bane: COMD-only update for task " + task.blockName + " done.");
+        return;
+    }
     
     // 如果是ORCA任务
     if (task.isOrcaTask()) {
@@ -313,7 +476,17 @@ void processTask(TaskInfo& task,
         
         // 如果不需要生成输入文件，只需处理命令
         if (!task.needsInput()) {
-            logger.info("ORCA任务 " + task.blockName + " 不需要生成输入文件。");
+            {
+                std::string noInputReason;
+                if (task.source.empty()) {
+                    noInputReason = "source 未指定";
+                } else if (!task.hasKeywords()) {
+                    noInputReason = "keywords 未设置";
+                } else {
+                    noInputReason = "未知原因";
+                }
+                logger.info("ORCA任务 " + task.blockName + " 不需要生成输入文件。 原因: " + noInputReason);
+            }
             
             // 只处理命令
             if (!task.processCommands.empty() || !task.preProcessCommands.empty() || !task.archiveProperties.empty() || !task.strucId.empty()) {
@@ -443,7 +616,17 @@ void processTask(TaskInfo& task,
         
         // 如果不需要生成输入文件，只需处理命令
         if (!task.needsInput()) {
-            logger.info("脚本任务 " + task.blockName + " 不需要生成输入文件。");
+            {
+                std::string noInputReason;
+                if (task.source.empty()) {
+                    noInputReason = "source 未指定";
+                } else if (!task.hasKeywords()) {
+                    noInputReason = "keywords 未设置";
+                } else {
+                    noInputReason = "未知原因";
+                }
+                logger.info("脚本任务 " + task.blockName + " 不需要生成输入文件。 原因: " + noInputReason);
+            }
             
             // 只处理命令
             if (!task.processCommands.empty() || !task.preProcessCommands.empty() || !task.archiveProperties.empty() || !task.strucId.empty()) {
@@ -577,7 +760,17 @@ void processTask(TaskInfo& task,
         
         // 如果不需要生成输入文件，只需处理命令
         if (!task.needsInput()) {
-            logger.info("其他程序任务 " + task.blockName + " 不需要生成输入文件。");
+            {
+                std::string noInputReason;
+                if (task.source.empty()) {
+                    noInputReason = "source 未指定";
+                } else if (!task.hasKeywords()) {
+                    noInputReason = "keywords 未设置";
+                } else {
+                    noInputReason = "未知原因";
+                }
+                logger.info("其他程序任务 " + task.blockName + " 不需要生成输入文件。 原因: " + noInputReason);
+            }
             
             // 只处理命令
             if (!task.processCommands.empty() || !task.preProcessCommands.empty() || !task.archiveProperties.empty() || !task.strucId.empty()) {
@@ -708,7 +901,17 @@ void processTask(TaskInfo& task,
     
     // 如果不需要生成输入文件，只需处理命令
     if (!task.needsInput()) {
-        logger.info("任务 " + task.blockName + " 不需要生成输入文件。");
+        {
+            std::string noInputReason;
+            if (task.source.empty()) {
+                noInputReason = "source 未指定";
+            } else if (!task.hasKeywords()) {
+                noInputReason = "keywords 未设置";
+            } else {
+                noInputReason = "未知原因";
+            }
+            logger.info("任务 " + task.blockName + " 不需要生成输入文件。 原因: " + noInputReason);
+        }
         
         // 但仍然需要检查依赖（如果有的话）
         std::string infoMessage;
@@ -856,7 +1059,8 @@ void processTask(TaskInfo& task,
 
 // 处理单个任务文件夹
 void processTaskFolder(const std::string& taskFilePath, 
-                       CommandProcessor& cmdProcessor) {
+                       CommandProcessor& cmdProcessor,
+                       const BaneTaskCliOptions& options) {
     auto& logger = Logger::getInstance();
     logger.info("开始处理任务文件: " + taskFilePath);
     
@@ -913,19 +1117,55 @@ void processTaskFolder(const std::string& taskFilePath,
     originalFileName = StringUtils::replace(originalFileName, originalFileExt, "");
     logger.debug("原始文件名(无扩展名): " + originalFileName);
     
-    // 在处理任务前，先过滤掉已完成的任务（避免不必要的处理）
-    std::vector<TaskInfo> tasksToProcess;
-    for (auto& task : taskFileData.tasks) {
-        if (TaskUtils::isTaskCompleted(taskFileData.filePath, task.blockName)) {
-            logger.info("任务 " + task.blockName + " 已处理，跳过。");
-        } else {
-            tasksToProcess.push_back(task);
+    
+// 在处理任务前，先过滤掉已完成的任务（避免不必要的处理）
+// bt.status 低成本优化：只读一次 -> 内存 set 查找
+std::unordered_set<std::string> completedTasks;
+{
+    std::string btDir = PathUtils::getDirname(taskFileData.filePath);
+    std::string statusFilePath = PathUtils::joinPath(btDir, "bt.status");
+    if (PathUtils::fileExists(statusFilePath)) {
+        std::string content;
+        if (PathUtils::readFileToString(statusFilePath, content)) {
+            std::vector<std::string> lines = StringUtils::split(content, '\n');
+            for (const auto& line : lines) {
+                std::string t = StringUtils::trim(line);
+                if (!t.empty()) completedTasks.insert(t);
+            }
         }
     }
-    
-    // 只处理未完成的任务
+}
+
+    std::vector<TaskInfo> tasksToProcess;
+    tasksToProcess.reserve(taskFileData.tasks.size());
+
+    // FULL: 处理 bt.status 中未出现的任务（避免重复生成 .bwrk）
+    // COMD_ONLY: 只处理 bt.status 中已出现的任务（仅更新命令脚本，不生成 .bwrk）
+    for (auto& task : taskFileData.tasks) {
+        const bool inStatus = (completedTasks.find(task.blockName) != completedTasks.end());
+
+        if (options.mode == RunMode::FULL) {
+            if (inStatus) {
+                logger.info("任务 " + task.blockName + " 已处理，跳过。");
+            } else {
+                tasksToProcess.push_back(task);
+            }
+        } else {
+            // COMD_ONLY
+            if (inStatus) {
+                tasksToProcess.push_back(task);
+            } else {
+                logger.info("COMD-only: 任务 " + task.blockName + " 未在 bt.status 中，跳过。");
+            }
+        }
+    }
+
+    if (options.mode == RunMode::COMD_ONLY && tasksToProcess.empty()) {
+        logger.info("COMD-only: 未找到需要更新命令的任务（bt.status 为空或无匹配任务）。");
+    }
+
     for (auto& task : tasksToProcess) {
-        processTask(task, taskFileData, taskDir, inputFile, originalFileName, cmdProcessor, config);
+        processTask(task, taskFileData, taskDir, inputFile, originalFileName, cmdProcessor, config, options);
     }
     
     logger.info("任务文件处理完成: " + taskFilePath);
@@ -947,6 +1187,7 @@ int main(int argc, char* argv[]) {
     std::string logFileName = "banetask.log";
     std::string logFilePath = PathUtils::joinPath(logPath, logFileName);
     bool debugMode = false;
+    BaneTaskCliOptions options;
     
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
@@ -966,6 +1207,8 @@ int main(int argc, char* argv[]) {
             }
         } else if (arg == "-d" || arg == "--debug") {
             debugMode = true;
+        } else if (arg == "--comd-only") {
+            options.mode = RunMode::COMD_ONLY;
         } else if (arg[0] != '-') {
             // 假定是路径
             searchPath = arg;
@@ -1025,7 +1268,7 @@ int main(int argc, char* argv[]) {
         
         // 处理每个任务文件
         for (const auto& taskFile : taskFiles) {
-            processTaskFolder(taskFile, cmdProcessor);
+            processTaskFolder(taskFile, cmdProcessor, options);
         }
     }
     

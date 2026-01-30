@@ -612,89 +612,90 @@ bool TaskUtils::checkNormalTermination(const std::string& logFilePath, bool chec
     if (!PathUtils::fileExists(logFilePath)) {
         return false;
     }
-    
-    if (checkLastLineOnly) {
-        // 只检查最后一行
-        std::string lastLine;
-        if (!PathUtils::readLastLine(logFilePath, lastLine)) {
-            return false;
-        }
-        return lastLine.find("Normal termination") != std::string::npos;
-    } else {
-        // 检查整个文件
-        std::string fileContent;
-        if (!PathUtils::readFileToString(logFilePath, fileContent)) {
-            return false;
-        }
-        return fileContent.find("Normal termination") != std::string::npos;
-    }
-}
 
-bool TaskUtils::isOrcaTaskCompleted(const std::string& logFilePath) {
-    auto& logger = Logger::getInstance();
-    std::ifstream file(logFilePath);
-    if (!file.is_open()) {
-        logger.error("Cannot open log file: " + logFilePath);
+    // Gaussian 的正常结束标志也在文件尾部，使用 tail 读取避免整文件扫描
+    size_t tailLines = checkLastLineOnly ? 1 : 80;
+    std::vector<std::string> tail;
+    if (!PathUtils::readLastLines(logFilePath, tailLines, tail) || tail.empty()) {
         return false;
     }
 
-    std::vector<std::string> lines;
-    std::string line;
-    while (std::getline(file, line)) {
-        lines.push_back(line);
-    }
-    file.close();
-
-    if (lines.empty()) {
-        logger.warning("Log file is empty: " + logFilePath);
-        return false;
-    }
-
-    // check if ****ORCA TERMINATED NORMALLY**** flag exists in last 5 lines
-    const std::string orcaTerminationFlag = "****ORCA TERMINATED NORMALLY****";
-    size_t startLine = (lines.size() > 5) ? lines.size() - 5 : 0;
-    
-    for (size_t i = startLine; i < lines.size(); ++i) {
-        if (lines[i].find(orcaTerminationFlag) != std::string::npos) {
-            logger.skip("Detected ORCA normal termination flag: " + logFilePath);
+    for (auto it = tail.rbegin(); it != tail.rend(); ++it) {
+        if (it->find("Normal termination") != std::string::npos) {
             return true;
         }
     }
-    
-    logger.skip("ORCA normal termination flag not detected: " + logFilePath);
     return false;
 }
 
-bool TaskUtils::checkTaskCompletion(const std::string& logFilePath, bool checkLastLineOnly) {
-    // 首先尝试检查是否为ORCA任务
-    if (isOrcaTaskCompleted(logFilePath)) {
-        return true;
+
+bool TaskUtils::isOrcaTaskCompleted(const std::string& logFilePath) {
+    auto& logger = Logger::getInstance();
+
+    if (!PathUtils::fileExists(logFilePath)) {
+        return false;
     }
-    
-    // 如果不是ORCA任务，使用Gaussian的检查方法
-    return checkNormalTermination(logFilePath, checkLastLineOnly);
+
+    // 只读取文件尾部（避免整文件I/O）
+    std::vector<std::string> tail;
+    if (!PathUtils::readLastLines(logFilePath, 80, tail) || tail.empty()) {
+        logger.warning("Log file is empty or unreadable: " + logFilePath);
+        return false;
+    }
+
+    const std::string orcaTerminationFlag = "****ORCA TERMINATED NORMALLY****";
+    for (auto it = tail.rbegin(); it != tail.rend(); ++it) {
+        if (it->find(orcaTerminationFlag) != std::string::npos) {
+            logger.debug("Found ORCA termination flag in log: " + logFilePath);
+            return true;
+        }
+    }
+
+    return false;
 }
+
+
+bool TaskUtils::checkTaskCompletion(const std::string& logFilePath, bool checkLastLineOnly) {
+    if (!PathUtils::fileExists(logFilePath)) {
+        return false;
+    }
+
+    size_t tailLines = checkLastLineOnly ? 1 : 80;
+    std::vector<std::string> tail;
+    if (!PathUtils::readLastLines(logFilePath, tailLines, tail) || tail.empty()) {
+        return false;
+    }
+
+    // 统一在文件尾部检查 ORCA / Gaussian 的正常结束标志
+    for (auto it = tail.rbegin(); it != tail.rend(); ++it) {
+        const std::string& line = *it;
+        if (line.find("****ORCA TERMINATED NORMALLY****") != std::string::npos) {
+            return true;
+        }
+        if (line.find("Normal termination") != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
 
 bool TaskUtils::markTaskAsCompleted(const std::string& btFilePath, const std::string& taskName) {
     // 获取bt文件所在目录
     std::string btDir = PathUtils::getDirname(btFilePath);
-    
+
     // bt.status文件路径
     std::string statusFilePath = PathUtils::joinPath(btDir, "bt.status");
-    
-    // 读取现有内容（如果存在）
-    std::string content;
-    PathUtils::readFileToString(statusFilePath, content);
-    
-    // 添加任务到内容
-    if (!content.empty() && content.back() != '\n') {
-        content += "\n";
+
+    // 低成本写入：直接追加一行（避免读全文件 + 重写）
+    std::ofstream out(statusFilePath, std::ios::out | std::ios::app);
+    if (!out.is_open()) {
+        return false;
     }
-    content += taskName + "\n";
-    
-    // 写入文件
-    return PathUtils::writeStringToFile(statusFilePath, content);
+    out << taskName << "\n";
+    return !out.fail();
 }
+
 
 bool TaskUtils::isTaskCompleted(const std::string& btFilePath, const std::string& taskName) {
     // 获取bt文件所在目录

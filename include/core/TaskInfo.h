@@ -173,6 +173,12 @@ public:
      */
     bool applyModValuesAndLog(int originalCharge, int originalSpin, 
                              int& finalCharge, int& finalSpin) const;
+
+    /**
+     * 根据 runifdef 字段判断此任务块是否应该被跳过
+     * 当前策略：如果 runifdef 仍然包含未替换的 [VAR] 占位符，则跳过
+     */
+    bool shouldSkipByRunIfDef() const;
 };
 
 #endif // TASK_INFO_H 

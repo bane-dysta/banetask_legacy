@@ -94,6 +94,11 @@ public:
     TaskFileData parseContent(const std::string& content, const std::string& filePath = "");
     
 private:
+    TaskFileData parseContentInternal(
+        const std::string& content,
+        const std::string& filePath,
+        const std::map<std::string, std::string>& inheritedDefines);
+
     /**
      * 解析YAML格式的头部
      * @param lines 文件行
@@ -187,6 +192,79 @@ private:
      * @return 如果是任务指令则返回指令名（不含%前缀），否则返回空字符串
      */
     std::string isTaskDirective(const std::string& line);
+
+    /**
+     * 检查是否为 &INCLUDE 指令
+     */
+    bool isAmpIncludeDirective(const std::string& line, std::string& includePath);
+
+    /**
+     * 解析出 &INCLUDE 指向的文件的绝对路径
+     */
+    std::string resolveIncludePath(const std::string& includePath, const std::string& currentFilePath);
+
+    /**
+     * 将被包含文件中的任务附加到当前 TaskFileData
+     */
+    void appendIncludedTasks(const std::string& includePath,
+                             const std::string& currentFilePath,
+                             TaskFileData& data);
+
+    /**
+     * 处理 %source 指令
+     */
+    void handleSourceDirective(const std::string& directiveContent, TaskInfo& task);
+
+    /**
+     * 处理 %extrakeywords 指令（可能跨多行）
+     */
+    void handleExtraKeywordsDirective(const std::vector<std::string>& lines,
+                                      size_t& endLine,
+                                      const std::string& directiveContent,
+                                      TaskInfo& task);
+
+    /**
+     * 处理 %preprocess 指令块
+     */
+    void handlePreprocessDirective(const std::vector<std::string>& lines,
+                                   size_t& endLine,
+                                   TaskInfo& task);
+
+    /**
+     * 处理 %process 指令块
+     */
+    void handleProcessDirective(const std::vector<std::string>& lines,
+                                size_t& endLine,
+                                TaskInfo& task);
+
+    /**
+     * 处理 %mod 指令块
+     */
+    void handleModDirective(const std::vector<std::string>& lines,
+                            size_t& endLine,
+                            TaskInfo& task);
+
+    /**
+     * 处理 %archive 指令块
+     */
+    void handleArchiveDirective(const std::vector<std::string>& lines,
+                                size_t& endLine,
+                                TaskInfo& task);
+
+    /**
+     * 处理 %control 指令块
+     */
+    void handleControlDirective(const std::vector<std::string>& lines,
+                                size_t& endLine,
+                                TaskInfo& task);
+
+    /**
+     * 对解析完成的任务做统一的二次处理：
+     * - 替换 source 中的变量
+     * - 处理 keywords 外层引号
+     */
+    void finalizeParsedTask(TaskInfo& task,
+                            const std::map<std::string, std::string>& defines);
 };
 
 #endif // TASK_PARSER_H 

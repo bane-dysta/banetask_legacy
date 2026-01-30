@@ -37,6 +37,26 @@ bool OrcaInputGenerator::createInput(
     std::vector<std::string> expandedKeywords = expandKeywordSets(taskInfo.keywords);
     std::vector<std::string> identifiers = getKeywordIdentifiers(taskInfo.keywords, expandedKeywords);
 
+// 读取 ORCA 默认资源配置（只读一次，避免每个关键词重复 I/O）
+std::map<std::string, std::string> orcaConfig = getOrcaConfig();
+
+int defaultNprocs = 32;
+int defaultMaxcore = 3000;
+if (!orcaConfig.empty()) {
+    if (orcaConfig.find("CONF_CORES") != orcaConfig.end()) {
+        try { defaultNprocs = std::stoi(orcaConfig.at("CONF_CORES")); } catch (const std::exception&) {}
+    }
+    if (orcaConfig.find("CONF_MEMORY") != orcaConfig.end()) {
+        try {
+            int confMemory = std::stoi(orcaConfig.at("CONF_MEMORY"));
+            if (defaultNprocs > 0) {
+                defaultMaxcore = confMemory / defaultNprocs; // MB
+            }
+        } catch (const std::exception&) {}
+    }
+}
+
+
     bool success = false; // 跟踪是否至少成功生成了一个文件
 
     // 为每个展开的关键词生成一个 .inp 文件
@@ -58,50 +78,26 @@ bool OrcaInputGenerator::createInput(
             // 1. 写入关键词行 (以!开头)
             std::string processedKeyword = StringUtils::replace(currentKeyword, "[taskname]", taskInfo.blockName);
             inpFile << "! " << processedKeyword << "\n";
+// 2. 检查并确保ORCA资源设定（默认值来自配置，只读取一次）
+int nprocs = defaultNprocs;  // 默认核数
+int maxcore = defaultMaxcore;  // 默认内存(MB)
 
-            // 2. 检查并确保ORCA资源设定
-            int nprocs = 32;  // 默认核数
-            int maxcore = 3000;  // 默认内存(MB)
-            
-            // 尝试从配置文件读取默认值
-            std::map<std::string, std::string> config = getOrcaConfig();
-            if (!config.empty()) {
-                // 从配置文件获取 CONF_CORES
-                if (config.find("CONF_CORES") != config.end()) {
-                    try {
-                        nprocs = std::stoi(config.at("CONF_CORES"));
-                    } catch (const std::exception& e) {
-                        logger.warning("无法解析 CONF_CORES 值: " + config.at("CONF_CORES"));
-                    }
-                }
-                
-                // 从配置文件获取 CONF_MEMORY 并计算 maxcore
-                if (config.find("CONF_MEMORY") != config.end()) {
-                    try {
-                        int confMemory = std::stoi(config.at("CONF_MEMORY"));
-                        maxcore = confMemory / nprocs;  // maxcore = CONF_MEMORY / CONF_CORES
-                    } catch (const std::exception& e) {
-                        logger.warning("无法解析 CONF_MEMORY 值: " + config.at("CONF_MEMORY"));
-                    }
-                }
-            }
-            
-            // 如果指定了%control，设置资源
-            if (taskInfo.hasControl) {
-                if (taskInfo.totcore > 0) {
-                    nprocs = taskInfo.totcore;
-                }
-                if (taskInfo.totmem > 0) {
-                    // maxcore = totmem/totcore (取整)
-                    if (taskInfo.totcore > 0) {
-                        maxcore = taskInfo.totmem / taskInfo.totcore;
-                    } else {
-                        maxcore = taskInfo.totmem;
-                    }
-                }
-            }
-            
-            std::string processedExtraKeyword = ensureOrcaResources(taskInfo.extraKeywords, nprocs, maxcore);
+// 如果指定了%control，设置资源
+if (taskInfo.hasControl) {
+    if (taskInfo.totcore > 0) {
+        nprocs = taskInfo.totcore;
+    }
+    if (taskInfo.totmem > 0) {
+        if (taskInfo.totcore > 0) {
+            maxcore = taskInfo.totmem / taskInfo.totcore;
+        } else {
+            maxcore = taskInfo.totmem;
+        }
+    }
+}
+
+std::string processedExtraKeyword = ensureOrcaResources(taskInfo.extraKeywords, nprocs, maxcore);
+(taskInfo.extraKeywords, nprocs, maxcore);
             
             // 写入处理后的额外关键词
             if (!processedExtraKeyword.empty()) {
@@ -179,49 +175,25 @@ bool OrcaInputGenerator::createInput(
 
     // 生成.other_task文件（只需要生成一次）
     if (success) {
-        int nprocs = 32;
-        int maxcore = 3000;
         
-        // 尝试从配置文件读取默认值
-        std::map<std::string, std::string> config = getOrcaConfig();
-        if (!config.empty()) {
-            // 从配置文件获取 CONF_CORES
-            if (config.find("CONF_CORES") != config.end()) {
-                try {
-                    nprocs = std::stoi(config.at("CONF_CORES"));
-                } catch (const std::exception& e) {
-                    logger.warning("无法解析 CONF_CORES 值: " + config.at("CONF_CORES"));
-                }
-            }
-            
-            // 从配置文件获取 CONF_MEMORY 并计算 maxcore
-            if (config.find("CONF_MEMORY") != config.end()) {
-                try {
-                    int confMemory = std::stoi(config.at("CONF_MEMORY"));
-                    maxcore = confMemory / nprocs;  // maxcore = CONF_MEMORY / CONF_CORES
-                } catch (const std::exception& e) {
-                    logger.warning("无法解析 CONF_MEMORY 值: " + config.at("CONF_MEMORY"));
-                }
-            }
+int nprocs = defaultNprocs;
+int maxcore = defaultMaxcore;
+
+// 如果指定了%control，设置资源（与 .inp 一致）
+if (taskInfo.hasControl) {
+    if (taskInfo.totcore > 0) {
+        nprocs = taskInfo.totcore;
+    }
+    if (taskInfo.totmem > 0) {
+        if (taskInfo.totcore > 0) {
+            maxcore = taskInfo.totmem / taskInfo.totcore;
+        } else {
+            maxcore = taskInfo.totmem;
         }
-        
-        // 如果指定了%control，设置资源
-        if (taskInfo.hasControl) {
-            if (taskInfo.totcore > 0) {
-                nprocs = taskInfo.totcore;
-            }
-            if (taskInfo.totmem > 0) {
-                // maxcore = totmem/totcore (取整)
-                if (taskInfo.totcore > 0) {
-                    maxcore = taskInfo.totmem / taskInfo.totcore;
-                } else {
-                    maxcore = taskInfo.totmem;
-                }
-            }
-        }
-        
-        ensureOrcaResources(taskInfo.extraKeywords, nprocs, maxcore);
-        createOtherTaskFile(outputDir, nprocs, maxcore);
+    }
+}
+
+createOtherTaskFile(outputDir, nprocs, maxcore);
     }
 
     return success;
@@ -426,14 +398,22 @@ void OrcaInputGenerator::createOtherTaskFile(const std::string& outputDir, int n
 }
 
 std::map<std::string, std::string> OrcaInputGenerator::getOrcaConfig() {
+    // 缓存：orca.conf/banetask.conf 通常在一次运行内不会变化，避免每个任务反复读文件
+    static bool loaded = false;
+    static std::map<std::string, std::string> cached;
+
+    if (loaded) {
+        return cached;
+    }
+
     auto& logger = Logger::getInstance();
     std::map<std::string, std::string> config;
-    
+
     // 获取环境配置文件路径
     // 与其它模块保持一致：优先读取 banetask.conf（再由 ConfigUtils 内部处理 环境变量 > 配置文件 > 默认值）
     std::map<std::string, std::string> globalConfig = ConfigUtils::readConfigFile("banetask.conf");
     std::string envConfPath = ConfigUtils::getConfigValue("BANETASK_ENVCONF_PATH", globalConfig);
-    
+
     // 如果路径包含波浪号，需要展开
     if (!envConfPath.empty() && envConfPath[0] == '~') {
         std::string homeDir = EnvUtils::getHomeDir();
@@ -441,72 +421,38 @@ std::map<std::string, std::string> OrcaInputGenerator::getOrcaConfig() {
             envConfPath = PathUtils::joinPath(homeDir, envConfPath.substr(1));
         }
     }
-    
+
     // 构建 orca.conf 文件路径
     std::string confPath = PathUtils::joinPath(envConfPath, "orca.conf");
-    
+
     if (PathUtils::fileExists(confPath)) {
         logger.debug("读取 ORCA 配置文件: " + confPath);
-        
+
         std::ifstream file(confPath);
         if (file.is_open()) {
             std::string line;
-            std::string currentKey;
-            std::string currentValue;
-            bool inMultiline = false;
-            
             while (std::getline(file, line)) {
-                // 跳过注释行
-                if (!line.empty() && line[0] == '#') {
+                line = StringUtils::trim(line);
+                if (line.empty() || line[0] == '#') {
                     continue;
                 }
-                
-                // 如果在多行模式中，优先处理多行内容
-                if (inMultiline) {
-                    // 检查是否结束
-                    if (!line.empty() && line.back() == '\'') {
-                        currentValue += "\n" + line.substr(0, line.size() - 1);  // 去掉结尾的单引号
-                        config[currentKey] = currentValue;
-                        inMultiline = false;
-                        currentValue.clear();
-                        currentKey.clear();
-                    } else {
-                        currentValue += "\n" + line;
-                    }
-                    continue;
-                }
-                
-                // 处理 KEY='multi line value' 格式
-                size_t equalsPos = line.find('=');
-                if (equalsPos != std::string::npos) {
-                    currentKey = StringUtils::strip(line.substr(0, equalsPos));
-                    std::string valuePart = line.substr(equalsPos + 1);
-                    
-                    // 检查是否是单引号开头的多行字符串
-                    if (valuePart.size() >= 1 && valuePart[0] == '\'') {
-                        // 检查是否在单引号内结束
-                        if (valuePart.back() == '\'' && valuePart.size() > 1) {
-                            // 单行单引号值
-                            config[currentKey] = valuePart.substr(1, valuePart.size() - 2);
-                        } else {
-                            // 多行单引号值
-                            currentValue = valuePart.substr(1);  // 去掉开头的单引号
-                            inMultiline = true;
-                        }
-                    } else {
-                        // 单行值
-                        config[currentKey] = StringUtils::strip(valuePart);
-                    }
+
+                size_t pos = line.find('=');
+                if (pos != std::string::npos) {
+                    std::string key = StringUtils::trim(line.substr(0, pos));
+                    std::string value = StringUtils::trim(line.substr(pos + 1));
+                    config[key] = value;
                 }
             }
-            file.close();
-            logger.debug("成功读取 ORCA 配置文件，共 " + std::to_string(config.size()) + " 个配置项");
         } else {
             logger.warning("无法打开 ORCA 配置文件: " + confPath);
         }
     } else {
-        logger.debug("ORCA 配置文件不存在: " + confPath);
+        logger.debug("未找到 ORCA 配置文件: " + confPath);
     }
-    
-    return config;
-} 
+
+    cached = config;
+    loaded = true;
+    return cached;
+}
+ 
