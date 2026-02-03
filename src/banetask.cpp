@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <unistd.h>
 #include <linux/limits.h>
+#include <cctype>
 #include "core/TaskParser.h"
 #include "core/TaskInfo.h"
 #include "input/GaussianInputGenerator.h"
@@ -266,17 +267,24 @@ bool checkDependencyComplete(const std::string& taskDir,
         return true; // xyz=格式不需要依赖检查
     }
     
-    // 读取IF_WAIT_FREQ配置，决定检查方式
-    bool checkLastLineOnly = true; // 默认只检查最后一行
+    // 读取IF_WAIT_FREQ配置（布尔）：TRUE => 只检查尾部；FALSE => 扫描整个文件查找完成标志
+    bool checkLastLineOnly = true; // 默认只检查日志尾部
     std::string ifWaitFreq = EnvUtils::get("IF_WAIT_FREQ", 
                             config.count("IF_WAIT_FREQ") ? config.at("IF_WAIT_FREQ") : "");
-    
+
     if (!ifWaitFreq.empty()) {
-        checkLastLineOnly = true;  // 如果设置了IF_WAIT_FREQ，只检查最后一行
-        logger.debug("IF_WAIT_FREQ已设置为: '" + ifWaitFreq + "'，只检查最后一行");
+        // 大小写不敏感地解析 true/false
+        std::string v = ifWaitFreq;
+        for (auto &ch : v) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (v == "false" || v == "0" || v == "no" || v == "n") {
+            checkLastLineOnly = false;
+            logger.debug("IF_WAIT_FREQ = FALSE，全文件搜索");
+        } else {
+            checkLastLineOnly = true;
+            logger.debug("IF_WAIT_FREQ = TRUE，尾部检查");
+        }
     } else {
-        checkLastLineOnly = false; // 如果未设置，检查整个文件
-        logger.debug("IF_WAIT_FREQ未设置，检查整个文件");
+        logger.debug("IF_WAIT_FREQ 未设置，尾部检查");
     }
     
     // 检查所有依赖任务是否完成

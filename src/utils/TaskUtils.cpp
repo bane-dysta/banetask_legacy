@@ -614,18 +614,27 @@ bool TaskUtils::checkNormalTermination(const std::string& logFilePath, bool chec
     }
 
     // Gaussian 的正常结束标志也在文件尾部，使用 tail 读取避免整文件扫描
-    size_t tailLines = checkLastLineOnly ? 1 : 80;
-    std::vector<std::string> tail;
-    if (!PathUtils::readLastLines(logFilePath, tailLines, tail) || tail.empty()) {
-        return false;
-    }
-
-    for (auto it = tail.rbegin(); it != tail.rend(); ++it) {
-        if (it->find("Normal termination") != std::string::npos) {
-            return true;
+    if (checkLastLineOnly) {
+        size_t tailLines = 3;
+        std::vector<std::string> tail;
+        if (!PathUtils::readLastLines(logFilePath, tailLines, tail) || tail.empty()) {
+            return false;
         }
+
+        for (auto it = tail.rbegin(); it != tail.rend(); ++it) {
+            if (it->find("Normal termination") != std::string::npos) {
+                return true;
+            }
+        }
+        return false;
+    } else {
+        // 当配置 IF_WAIT_FREQ = FALSE 时，扫描整个文件查找 "Normal termination"
+        std::string content;
+        if (!PathUtils::readFileToString(logFilePath, content)) {
+            return false;
+        }
+        return content.find("Normal termination") != std::string::npos;
     }
-    return false;
 }
 
 
@@ -638,7 +647,7 @@ bool TaskUtils::isOrcaTaskCompleted(const std::string& logFilePath) {
 
     // 只读取文件尾部（避免整文件I/O）
     std::vector<std::string> tail;
-    if (!PathUtils::readLastLines(logFilePath, 80, tail) || tail.empty()) {
+    if (!PathUtils::readLastLines(logFilePath, 100, tail) || tail.empty()) {
         logger.warning("Log file is empty or unreadable: " + logFilePath);
         return false;
     }
@@ -660,23 +669,39 @@ bool TaskUtils::checkTaskCompletion(const std::string& logFilePath, bool checkLa
         return false;
     }
 
-    size_t tailLines = checkLastLineOnly ? 1 : 80;
-    std::vector<std::string> tail;
-    if (!PathUtils::readLastLines(logFilePath, tailLines, tail) || tail.empty()) {
+    if (checkLastLineOnly) {
+        size_t tailLines = 3;
+        std::vector<std::string> tail;
+        if (!PathUtils::readLastLines(logFilePath, tailLines, tail) || tail.empty()) {
+            return false;
+        }
+
+        // 统一在文件尾部检查 ORCA / Gaussian 的正常结束标志
+        for (auto it = tail.rbegin(); it != tail.rend(); ++it) {
+            const std::string& line = *it;
+            if (line.find("****ORCA TERMINATED NORMALLY****") != std::string::npos) {
+                return true;
+            }
+            if (line.find("Normal termination") != std::string::npos) {
+                return true;
+            }
+        }
+        return false;
+    } else {
+        // 当 IF_WAIT_FREQ = FALSE 时，扫描整个文件查找完成标志（避免尾部截断带来的漏检）
+        std::string content;
+        if (!PathUtils::readFileToString(logFilePath, content)) {
+            return false;
+        }
+
+        if (content.find("****ORCA TERMINATED NORMALLY****") != std::string::npos) {
+            return true;
+        }
+        if (content.find("Normal termination") != std::string::npos) {
+            return true;
+        }
         return false;
     }
-
-    // 统一在文件尾部检查 ORCA / Gaussian 的正常结束标志
-    for (auto it = tail.rbegin(); it != tail.rend(); ++it) {
-        const std::string& line = *it;
-        if (line.find("****ORCA TERMINATED NORMALLY****") != std::string::npos) {
-            return true;
-        }
-        if (line.find("Normal termination") != std::string::npos) {
-            return true;
-        }
-    }
-    return false;
 }
 
 

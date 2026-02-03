@@ -390,9 +390,9 @@ std::vector<std::string> CommandProcessor::parseBanewfn(const std::string& conte
     
     // 生成bash逻辑：检查文件是否在当前目录
     commands.push_back("if [ -f \"" + file + "\" ]; then");
-    commands.push_back("    banewfn \"" + file + "\" \"" + fchkFile + "\"");
+    commands.push_back("    banewfn \"" + file + "\" \"" + fchkFile + "\" -c ${CORES} -n -e \"-set ${MULTIWFN_PATH}/settings.ini\"");
     commands.push_back("else");
-    commands.push_back("    banewfn \"$BANETASK_BANEWFN_PATH/" + file + "\" \"" + fchkFile + "\"");
+    commands.push_back("    banewfn \"$BANETASK_BANEWFN_PATH/" + file + "\" \"" + fchkFile + "\" -c ${CORES} -n -e \"-set ${MULTIWFN_PATH}/settings.ini\"");
     commands.push_back("fi");
     
     return commands;
