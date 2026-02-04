@@ -6,12 +6,22 @@
 #include <map>
 #include <cstdlib>
 #include <ctime>
-#include <filesystem>
 #include <algorithm>
 #include <regex>
 #include <yaml-cpp/yaml.h>
+#ifndef __has_include
+#  define __has_include(x) 0
+#endif
 
+#if __has_include(<filesystem>)
+#  include <filesystem>
 namespace fs = std::filesystem;
+#elif __has_include(<experimental/filesystem>)
+#  include <experimental/filesystem>
+namespace fs = std::experimental::filesystem;
+#else
+#  error "No filesystem support: need <filesystem> or <experimental/filesystem>"
+#endif
 
 // 工具函数：分割字符串
 std::vector<std::string> split(const std::string& str, char delimiter) {

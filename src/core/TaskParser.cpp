@@ -8,7 +8,19 @@
 #include <algorithm>
 #include <regex>
 #include <stdexcept>
-#include <filesystem>
+#ifndef __has_include
+#  define __has_include(x) 0
+#endif
+
+#if __has_include(<filesystem>)
+#  include <filesystem>
+namespace banefs = std::filesystem;
+#elif __has_include(<experimental/filesystem>)
+#  include <experimental/filesystem>
+namespace banefs = std::experimental::filesystem;
+#else
+#  error "No filesystem support: need <filesystem> or <experimental/filesystem>"
+#endif
 #include <cctype>
 
 // TaskFileData 方法实现
@@ -86,7 +98,7 @@ TaskFileData TaskParser::parseFile(const std::string& filePath) {
     data.filePath = filePath;
     
     // 设置原始文件名（不含路径和扩展名）
-    std::filesystem::path path(filePath);
+    banefs::path path(filePath);
     data.originName = path.stem().string();
     
     return data;
@@ -107,7 +119,7 @@ TaskFileData TaskParser::parseContentInternal(
     
     // 设置原始文件名（不含路径和扩展名）
     if (!filePath.empty()) {
-        std::filesystem::path path(filePath);
+        banefs::path path(filePath);
         data.originName = path.stem().string();
     }
     

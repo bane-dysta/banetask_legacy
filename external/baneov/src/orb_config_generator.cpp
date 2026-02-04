@@ -6,13 +6,24 @@
 #include <fstream>
 #include <sstream>
 #include <algorithm>
-#include <filesystem>
 #include <iomanip>
 #include <ctime>
 #include <regex>
 #include <set>
 
+#ifndef __has_include
+#  define __has_include(x) 0
+#endif
+
+#if __has_include(<filesystem>)
+#  include <filesystem>
 namespace fs = std::filesystem;
+#elif __has_include(<experimental/filesystem>)
+#  include <experimental/filesystem>
+namespace fs = std::experimental::filesystem;
+#else
+#  error "No filesystem support: need <filesystem> or <experimental/filesystem>"
+#endif
 
 OrbConfigGenerator::OrbConfigGenerator() 
     : minCoeffThreshold_(0.1),
@@ -28,7 +39,7 @@ bool OrbConfigGenerator::scanCubFiles(const std::string& directory) {
     // 扫描目录中的.cub文件
     try {
         for (const auto& entry : fs::directory_iterator(directory)) {
-            if (entry.is_regular_file() && entry.path().extension() == ".cub") {
+            if (fs::is_regular_file(entry.path()) && entry.path().extension() == ".cub") {
                 std::string fileName = entry.path().filename().string();
                 parsedFiles_.push_back(parseFileName(fileName));
             }
@@ -396,7 +407,7 @@ bool OrbConfigGenerator::extractExcitedStatesData() {
     if (logFile.empty()) {
         // 自动查找当前目录下的.log文件
         for (const auto& entry : fs::directory_iterator(".")) {
-            if (entry.is_regular_file() && entry.path().extension() == ".log") {
+            if (fs::is_regular_file(entry.path()) && entry.path().extension() == ".log") {
                 logFile = entry.path().string();
                 break;
             }
@@ -471,7 +482,7 @@ bool OrbConfigGenerator::extractOrbitalEnergies() {
     std::string logFile = logFileName_;
     if (logFile.empty()) {
         for (const auto& entry : fs::directory_iterator(".")) {
-            if (entry.is_regular_file() && entry.path().extension() == ".log") {
+            if (fs::is_regular_file(entry.path()) && entry.path().extension() == ".log") {
                 logFile = entry.path().string();
                 break;
             }
