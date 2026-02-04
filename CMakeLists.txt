@@ -4,6 +4,7 @@ project(BaneTask VERSION 1.0)
 # 添加编译选项
 option(BUILD_TESTING "Build the testing tree" OFF)
 option(BUILD_STATIC "Build with static linking" OFF)
+option(INSTALL_DEVELOPMENT "Install development files (headers and libs)" OFF)
 
 # 设置C++标准
 set(CMAKE_CXX_STANDARD 17)
@@ -154,22 +155,25 @@ file(MAKE_DIRECTORY ${PROJECT_SOURCE_DIR}/src/utils)
 file(MAKE_DIRECTORY ${PROJECT_SOURCE_DIR}/include/utils)
 
 # 安装规则
-install(TARGETS banetask btask DESTINATION bin)
-# install(TARGETS banetrans DESTINATION bin)
+include(GNUInstallDirs)
 
-# 安装配置目录下的所有内容
-# install(DIRECTORY ${SCRIPTS_DIR}/ DESTINATION share/banetask/scripts)
-# install(DIRECTORY ${WFN_EXAMPLES_DIR}/ DESTINATION share/banetask/wfn_examples)
-# install(DIRECTORY ${EXTERNAL_SCRIPTS_DIR}/ DESTINATION share/banetask/external_scripts)
+# 始终安装可执行文件到标准绑定目录
+install(TARGETS banetask btask
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
 
-# 安装环境变量配置文件
-# install(FILES "${CONF_DIR}/env.sh" DESTINATION share/banetask)
+# 根据INSTALL_DEVELOPMENT选项决定是否安装开发文件（头文件和库）
+if(INSTALL_DEVELOPMENT)
+    # 安装头文件到标准包含目录
+    install(DIRECTORY ${PROJECT_SOURCE_DIR}/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/banetask)
 
-# 安装头文件（如果库也要安装，取消注释此部分）
-install(DIRECTORY ${PROJECT_SOURCE_DIR}/include/ DESTINATION include/banetask)
-
-# 安装库文件（如果需要）
-install(TARGETS banetask_lib DESTINATION lib)
+    # 安装库文件到标准库目录
+    install(TARGETS banetask_lib
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    )
+endif()
 
 # 创建软链接让系统可以找到环境变量（可选）
 # install(CODE "execute_process(COMMAND ln -sf /usr/share/banetask/scripts $ENV{HOME}/.local/share/banetask_scripts RESULT_VARIABLE ln_result ERROR_VARIABLE ln_error)
