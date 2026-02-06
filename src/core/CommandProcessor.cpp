@@ -157,7 +157,7 @@ void CommandProcessor::parseAndWriteCommands(const std::vector<std::string>& pre
         if (hasSoc) {
             std::string inputName = taskName + "_" + originName;
             processedPostCmds.push_back("# 执行SOC归档");
-            std::string socCmd = "banejs --soc \"" + inputName + ".dat\"";
+            std::string socCmd = "banejs --soc \"" + inputName + ".log\"";
             processedPostCmds.push_back(socCmd);
         }
         
