@@ -1,139 +1,107 @@
 #pragma once
 
-#include <bane/core/gaussian_file.h>
-#include <vector>
-#include <string>
+#include <cmath>
+#include <cctype>
 #include <optional>
-#include <memory>
+#include <string>
+#include <vector>
+
+#include "bane/core/gaussian_file.h"
 
 namespace bane {
 
-// 跃迁轨道对信息结构体
 struct TransitionPair {
-    std::string from_orbital;      // 起始轨道编号（如"45A"、"46B"）
-    std::string to_orbital;        // 终止轨道编号（如"47A"、"48B"）
-    double coefficient;            // 组态系数
-    bool is_reverse_transition = false; // 是否是反向跃迁（<-）
-    
-    // 辅助函数：从字符串轨道标识中提取数字部分
-    int getFromOrbitalNumber() const {
-        std::string num_str = from_orbital;
-        // 移除末尾的A或B
-        if (!num_str.empty() && (num_str.back() == 'A' || num_str.back() == 'B')) {
-            num_str.pop_back();
-        }
-        return std::stoi(num_str);
-    }
-    
-    int getToOrbitalNumber() const {
-        std::string num_str = to_orbital;
-        // 移除末尾的A或B
-        if (!num_str.empty() && (num_str.back() == 'A' || num_str.back() == 'B')) {
-            num_str.pop_back();
-        }
-        return std::stoi(num_str);
-    }
-    
-    // 辅助函数：获取轨道类型
-    std::string getFromOrbitalType() const {
-        if (!from_orbital.empty() && (from_orbital.back() == 'A' || from_orbital.back() == 'B')) {
-            return std::string(1, from_orbital.back());
-        }
-        return "";
-    }
-    
-    std::string getToOrbitalType() const {
-        if (!to_orbital.empty() && (to_orbital.back() == 'A' || to_orbital.back() == 'B')) {
-            return std::string(1, to_orbital.back());
-        }
-        return "";
-    }
+    int from_orbital{-1};
+    int to_orbital{-1};
+    std::string from_orbital_type;
+    std::string to_orbital_type;
+    double coefficient{0.0};
+    bool is_reverse_transition{false};
+
+    int getFromOrbitalNumber() const noexcept { return from_orbital; }
+    int getToOrbitalNumber() const noexcept { return to_orbital; }
+    std::string getFromOrbitalType() const { return from_orbital_type; }
+    std::string getToOrbitalType() const { return to_orbital_type; }
 };
 
-// 激发态信息结构体
 struct ExcitedState {
-    int state_number;                  // 激发态编号
-    std::string multiplicity;          // 数值多重度（如"2.254"）或传统多重度（"Singlet"、"Triplet"）
-    std::string irreducible_rep;       // 不可约表示
-    double energy_ev;                  // 激发能(eV)
-    double wavelength_nm;              // 波长(nm)
-    double oscillator_strength;        // 振子强度
-    double spin_contamination;         // 自旋污染
-    std::vector<TransitionPair> transitions; // 跃迁轨道对与组态系数
-    
-    // 辅助函数：判断是否为单重态（基于数值多重度）
+    int state_number{0};
+    std::string multiplicity;
+    std::string irreducible_rep;
+    double energy_ev{0.0};
+    double wavelength_nm{0.0};
+    double oscillator_strength{0.0};
+    double spin_contamination{0.0};
+    std::vector<TransitionPair> transitions;
+
     bool isSinglet() const {
-        if (multiplicity == "Singlet") return true;
+        if (multiplicity == "Singlet" || multiplicity == "singlet") {
+            return true;
+        }
+        if (multiplicity == "Triplet" || multiplicity == "triplet") {
+            return false;
+        }
+        // Some Gaussian outputs may report numeric multiplicity-like values.
         try {
-            double mult = std::stod(multiplicity);
-            return std::abs(mult - 1.0) < 0.5; // 接近1的视为单重态
+            const double m = std::stod(multiplicity);
+            return std::abs(m - 1.0) < 0.6;
         } catch (...) {
             return false;
         }
     }
-    
-    // 辅助函数：判断是否为三重态
+
     bool isTriplet() const {
-        if (multiplicity == "Triplet") return true;
+        if (multiplicity == "Triplet" || multiplicity == "triplet") {
+            return true;
+        }
+        if (multiplicity == "Singlet" || multiplicity == "singlet") {
+            return false;
+        }
         try {
-            double mult = std::stod(multiplicity);
-            return std::abs(mult - 3.0) < 1.0; // 接近3的视为三重态
+            const double m = std::stod(multiplicity);
+            return std::abs(m - 3.0) < 0.6;
         } catch (...) {
             return false;
         }
     }
 };
 
-// TDDFT输出块结构体
 struct TDDFTBlock {
-    int block_id;                      // 块标识符
-    std::vector<ExcitedState> states;  // 该块中的所有激发态
-    double total_energy;               // 该块的总能量
-    std::string additional_info;       // 其他相关信息
+    int block_id{0};
+    std::vector<ExcitedState> states;
+    double total_energy{0.0};
+    std::string comment;
 };
 
 class TDDFTAnalysis {
 public:
     explicit TDDFTAnalysis(const GaussianFile& file);
-    
-    // 解析所有激发态信息
-    void parseExcitedStates();
-    
-    // 获取所有激发态信息
+
     std::vector<ExcitedState> getExcitedStates() const;
-    
-    // 获取指定编号的激发态信息
     std::optional<ExcitedState> getExcitedState(int state_number) const;
-    
-    // 获取所有单重态激发态（更新：支持数值多重度判断）
+
     std::vector<ExcitedState> getSingletStates() const;
-    
-    // 获取所有三重态激发态（更新：支持数值多重度判断）
     std::vector<ExcitedState> getTripletStates() const;
-    
-    // 获取所有振子强度大于阈值的激发态
-    std::vector<ExcitedState> getSignificantStates(double threshold = 0.01) const;
-    
-    // 新增：获取所有TDDFT块
+
+    std::vector<ExcitedState> getSignificantStates(double min_oscillator_strength = 0.01) const;
+
+    // Block-oriented APIs
     std::vector<TDDFTBlock> getTDDFTBlocks() const;
-    
-    // 新增：获取最后一个TDDFT块
+    // Preferred: avoids deep copy of large TDDFT blocks.
+    const std::vector<TDDFTBlock>& getTDDFTBlocksRef() const;
     TDDFTBlock getLastTDDFTBlock() const;
-    
-    // 新增：获取指定ID的TDDFT块
     TDDFTBlock getTDDFTBlock(int block_id) const;
-    
-    // 新增：获取TDDFT块数量
+
     int getBlockCount() const;
+    void parseExcitedStates();
 
 private:
+
     const GaussianFile& file_;
+
     std::vector<ExcitedState> excited_states_;
-    std::vector<TDDFTBlock> tddft_blocks_;  // 新增：存储所有TDDFT块
-    bool parsed_ = false;
-    
-    // 内部解析函数
-    void parseExcitedStateBlock(const std::vector<std::string>& lines, size_t& line_index);
+    std::vector<TDDFTBlock> tddft_blocks_;
+    bool parsed_{false};
 };
 
 } // namespace bane

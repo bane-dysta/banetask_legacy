@@ -5,6 +5,7 @@
 #include "utils/ConfigUtils.h"
 #include "utils/EnvUtils.h"
 #include "Logger.h"
+#include "core/CommandProcessor.h"
 #include <fstream>
 #include <sstream>
 #include <regex>
@@ -75,38 +76,37 @@ if (!orcaConfig.empty()) {
         }
 
         try {
+            std::stringstream content;
+
             // 1. 写入关键词行 (以!开头)
             std::string processedKeyword = StringUtils::replace(currentKeyword, "[taskname]", taskInfo.blockName);
-            inpFile << "! " << processedKeyword << "\n";
-// 2. 检查并确保ORCA资源设定（默认值来自配置，只读取一次）
-int nprocs = defaultNprocs;  // 默认核数
-int maxcore = defaultMaxcore;  // 默认内存(MB)
+            content << "! " << processedKeyword << "\n";
 
-// 如果指定了%control，设置资源
-if (taskInfo.hasControl) {
-    if (taskInfo.totcore > 0) {
-        nprocs = taskInfo.totcore;
-    }
-    if (taskInfo.totmem > 0) {
-        if (taskInfo.totcore > 0) {
-            maxcore = taskInfo.totmem / taskInfo.totcore;
-        } else {
-            maxcore = taskInfo.totmem;
-        }
-    }
-}
+            // 2. 检查并确保ORCA资源设定（默认值来自配置，只读取一次）
+            int nprocs = defaultNprocs;  // 默认核数
+            int maxcore = defaultMaxcore;  // 默认内存(MB)
 
-std::string processedExtraKeyword = ensureOrcaResources(taskInfo.extraKeywords, nprocs, maxcore);
-(taskInfo.extraKeywords, nprocs, maxcore);
-            
-            // 写入处理后的额外关键词
+            // 如果指定了%control，设置资源
+            if (taskInfo.hasControl) {
+                if (taskInfo.totcore > 0) {
+                    nprocs = taskInfo.totcore;
+                }
+                if (taskInfo.totmem > 0) {
+                    if (taskInfo.totcore > 0) {
+                        maxcore = taskInfo.totmem / taskInfo.totcore;
+                    } else {
+                        maxcore = taskInfo.totmem;
+                    }
+                }
+            }
+
+            std::string processedExtraKeyword = ensureOrcaResources(taskInfo.extraKeywords, nprocs, maxcore);
             if (!processedExtraKeyword.empty()) {
                 processedExtraKeyword = StringUtils::replace(processedExtraKeyword, "[taskname]", taskInfo.blockName);
-                inpFile << processedExtraKeyword << "\n";
+                content << processedExtraKeyword << "\n";
             }
 
             // 3. 写入几何坐标部分
-            // 应用modValues中的修改到电荷和自旋多重度
             int charge, spinMultiplicity;
             taskInfo.applyModValuesAndLog(
                 geomData.charge,
@@ -116,20 +116,15 @@ std::string processedExtraKeyword = ensureOrcaResources(taskInfo.extraKeywords, 
             );
 
             // 写入几何坐标格式: * xyz [charge] [spin]
-            inpFile << "* xyz " << charge << " " << spinMultiplicity << "\n";
+            content << "* xyz " << charge << " " << spinMultiplicity << "\n";
 
             // 写入几何坐标
             for (const auto& coordLine : geomData.coordinates) {
-                // 检查坐标行的格式
-                // 可能的格式：
-                // 1. "C 0.0 0.0 0.0"（元素符号格式）
-                // 2. "6 0.0 0.0 0.0"（原子序号格式）
                 std::stringstream ss(coordLine);
                 std::string atomSymbolOrNumber;
                 double x, y, z;
-                
+
                 if (ss >> atomSymbolOrNumber >> x >> y >> z) {
-                    // 检查第一部分是元素符号还是原子序号
                     bool isNumber = true;
                     for (char c : atomSymbolOrNumber) {
                         if (!std::isdigit(c)) {
@@ -137,16 +132,14 @@ std::string processedExtraKeyword = ensureOrcaResources(taskInfo.extraKeywords, 
                             break;
                         }
                     }
-                    
+
                     if (isNumber) {
-                        // 是原子序号，直接输出
-                        inpFile << "  " << atomSymbolOrNumber << " "
+                        content << "  " << atomSymbolOrNumber << " "
                                 << std::fixed << std::setprecision(8) << x << " "
                                 << std::fixed << std::setprecision(8) << y << " "
                                 << std::fixed << std::setprecision(8) << z << "\n";
                     } else {
-                        // 是元素符号，直接输出
-                        inpFile << "  " << atomSymbolOrNumber << " "
+                        content << "  " << atomSymbolOrNumber << " "
                                 << std::fixed << std::setprecision(8) << x << " "
                                 << std::fixed << std::setprecision(8) << y << " "
                                 << std::fixed << std::setprecision(8) << z << "\n";
@@ -157,11 +150,16 @@ std::string processedExtraKeyword = ensureOrcaResources(taskInfo.extraKeywords, 
             }
 
             // 4. 结束几何坐标部分
-            inpFile << "*\n";
+            content << "*\n\n";
 
-            // 5. 文件末尾需要空行
-            inpFile << "\n";
+            // 在写入文件之前，应用 CommandProcessor 的占位符替换（按每个输入文件上下文）
+            std::string rootName = PathUtils::getBasename(PathUtils::getDirname(outputDir));
+            std::string finalText = CommandProcessor::substitutePlaceholdersStatic(content.str(),
+                                                                                  taskInfo.blockName,
+                                                                                  rootName,
+                                                                                  sourceBasename);
 
+            inpFile << finalText;
             inpFile.close();
             logger.info("Generated ORCA input file: " + outputInpPath);
             success = true; // 标记成功

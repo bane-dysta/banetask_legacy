@@ -5,6 +5,7 @@
 #include "utils/EnvUtils.h"
 #include "utils/ConfigUtils.h"
 #include "Logger.h"
+#include "core/CommandProcessor.h"
 #include <fstream>
 #include <sstream>
 #include <regex>
@@ -118,7 +119,13 @@ bool OtherInputGenerator::createInput(
             return false;
         }
         
-        outFile << inputContent;
+        // 对输入内容应用 [taskname]/[rootname]/[originname] 等占位符替换
+        std::string rootName = PathUtils::getBasename(PathUtils::getDirname(outputDir));
+        std::string finalContent = CommandProcessor::substitutePlaceholdersStatic(inputContent,
+                                                                                 task.blockName,
+                                                                                 rootName,
+                                                                                 originalFileName);
+        outFile << finalContent;
         outFile.close();
         
         logger.info("其他程序输入文件已生成: " + inputFilePath);

@@ -785,6 +785,24 @@ void TaskParser::handleControlDirective(const std::vector<std::string>& lines,
                 task.hasControl = true;
             }
         }
+        // 解析 verbosity（p/t/空）
+        else if (controlProcessedLine.find("verbosity") == 0) {
+            auto parts = StringUtils::split(controlProcessedLine, ' ');
+            if (parts.size() > 1) {
+                std::string v = parts[1];
+                // 仅接受单字符 p 或 t，否则视为空
+                if (v == "p" || v == "t") {
+                    task.gaussianVerbosity = v;
+                } else {
+                    task.gaussianVerbosity = "";
+                }
+                task.hasControl = true;
+            } else {
+                // 没有参数，表示显式要求空 verbosity（只写 #）
+                task.gaussianVerbosity = "";
+                task.hasControl = true;
+            }
+        }
     }
     endLine = controlLine - 1;  // 调整循环索引
 }

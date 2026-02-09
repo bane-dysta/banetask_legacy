@@ -46,6 +46,7 @@ public:
     int totmem;                              // 总内存(MB)
     bool hasControl;                          // 是否有%control字段
     std::string runifdef;                     // 条件运行字段，如果包含[]则跳过此块
+    std::string gaussianVerbosity;            // Gaussian 路由行的 verbosity: "p", "t", or "" (empty)
     
     /**
      * 默认构造函数

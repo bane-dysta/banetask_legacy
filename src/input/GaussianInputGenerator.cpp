@@ -1,5 +1,6 @@
 #include "input/GaussianInputGenerator.h"
 #include "input/BaseInputGenerator.h"
+#include "core/CommandProcessor.h"
 #include "utils/PathUtils.h"
 #include "utils/StringUtils.h"
 #include "Logger.h"
@@ -52,22 +53,24 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
         }
 
         try {
+            std::stringstream content;
+
             // 1. 如果指定了%control，在最开头写入%nproc和%mem
             if (taskInfo.hasControl && taskInfo.totcore > 0) {
-                gjfFile << "%nproc=" << taskInfo.totcore << "\n";
+                content << "%nproc=" << taskInfo.totcore << "\n";
             }
             if (taskInfo.hasControl && taskInfo.totmem > 0) {
-                gjfFile << "%mem=" << taskInfo.totmem << "MB\n";
+                content << "%mem=" << taskInfo.totmem << "MB\n";
             }
 
             // 2. 指定检查点文件
-            gjfFile << "%chk=" << PathUtils::getBasename(chkPath) << "\n"; // 只写入文件名
+            content << "%chk=" << PathUtils::getBasename(chkPath) << "\n"; // 只写入文件名
 
             // 如果使用波函数初猜，添加%oldchk行
             if (useGuess && !guessTaskName.empty()) {
                 // 构建上一级目录中的checkpoint文件路径
                 std::string oldChkPath = "../" + guessTaskName + "/" + guessTaskName + "_" + sourceBasename + ".chk";
-                gjfFile << "%oldchk=" << oldChkPath << "\n";
+                content << "%oldchk=" << oldChkPath << "\n";
             }
 
             // 3. 写入计算关键词 (处理 [taskname] 占位符)
@@ -82,13 +85,20 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
                 }
             }
 
-            gjfFile << "# " << processedKeyword << "\n\n"; // Gaussian 输入需要 # 开头
+            // 根据 %control 中的 verbosity 决定路由行前缀 (#p / #t / #)
+            std::string routePrefix = "#";
+            if (taskInfo.hasControl) {
+                if (!taskInfo.gaussianVerbosity.empty()) {
+                    routePrefix += taskInfo.gaussianVerbosity;
+                }
+            }
+            routePrefix += " ";
+            content << routePrefix << processedKeyword << "\n\n"; // Gaussian 输入需要 # 开头
 
             // 4. 写入任务标题 (Block Name)
-            gjfFile << taskInfo.blockName << "\n\n";
+            content << taskInfo.blockName << "\n\n";
 
             // 5. 写入电荷和自旋多重度
-            // 应用modValues中的修改到电荷和自旋多重度
             int charge, spinMultiplicity;
             taskInfo.applyModValuesAndLog(
                 geomData.charge,
@@ -96,21 +106,15 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
                 charge,
                 spinMultiplicity
             );
-            
-            gjfFile << charge << " " << spinMultiplicity << "\n";
+            content << charge << " " << spinMultiplicity << "\n";
 
             // 6. 写入几何坐标
             for (const auto& coordLine : geomData.coordinates) {
-                // 检查坐标行的格式
-                // 可能的格式：
-                // 1. "C 0.0 0.0 0.0"（元素符号格式）
-                // 2. "6 0.0 0.0 0.0"（原子序号格式）
                 std::stringstream ss(coordLine);
                 std::string atomSymbolOrNumber;
                 double x, y, z;
-                
+
                 if (ss >> atomSymbolOrNumber >> x >> y >> z) {
-                    // 检查第一部分是元素符号还是原子序号
                     bool isNumber = true;
                     for (char c : atomSymbolOrNumber) {
                         if (!std::isdigit(c)) {
@@ -118,16 +122,14 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
                             break;
                         }
                     }
-                    
+
                     if (isNumber) {
-                        // 是原子序号，直接输出
-                        gjfFile << atomSymbolOrNumber << " "
+                        content << atomSymbolOrNumber << " "
                                 << std::fixed << std::setprecision(8) << x << " "
                                 << std::fixed << std::setprecision(8) << y << " "
                                 << std::fixed << std::setprecision(8) << z << "\n";
                     } else {
-                        // 是元素符号，直接输出
-                        gjfFile << atomSymbolOrNumber << " "
+                        content << atomSymbolOrNumber << " "
                                 << std::fixed << std::setprecision(8) << x << " "
                                 << std::fixed << std::setprecision(8) << y << " "
                                 << std::fixed << std::setprecision(8) << z << "\n";
@@ -139,13 +141,21 @@ bool GaussianInputGenerator::createGjf(const TaskInfo& taskInfo,
 
             // 6. 写入额外关键词 (如果存在)
             if (!taskInfo.extraKeywords.empty()) {
-                 std::string processedExtraKeyword = StringUtils::replace(taskInfo.extraKeywords, "[taskname]", taskInfo.blockName);
-                 gjfFile << "\n" << processedExtraKeyword; // 额外关键词前通常需要一个空行
+                 std::string processedExtraKeyword = taskInfo.extraKeywords;
+                 content << "\n" << processedExtraKeyword; // 额外关键词前通常需要一个空行
             }
 
             // 7. 文件末尾需要至少两个空行
-            gjfFile << "\n\n\n";
+            content << "\n\n\n";
 
+            // 在写入文件之前，应用 CommandProcessor 的占位符替换（按每个输入文件上下文）
+            std::string rootName = PathUtils::getBasename(PathUtils::getDirname(outputDir));
+            std::string finalText = CommandProcessor::substitutePlaceholdersStatic(content.str(),
+                                                                                  taskInfo.blockName,
+                                                                                  rootName,
+                                                                                  sourceBasename);
+
+            gjfFile << finalText;
             gjfFile.close();
             logger.info("Generated Gaussian input file: " + outputGjfPath);
             success = true; // 标记成功

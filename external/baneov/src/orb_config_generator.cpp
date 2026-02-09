@@ -10,6 +10,7 @@
 #include <ctime>
 #include <regex>
 #include <set>
+#include <cmath>
 
 #ifndef __has_include
 #  define __has_include(x) 0
@@ -248,7 +249,11 @@ bool OrbConfigGenerator::isExcitedStateFile(const ParsedFileName& parsed,
 bool OrbConfigGenerator::generateConfig(const std::string& outputFile) {
     // 首先从log文件提取数据
     if (!logFileName_.empty()) {
-        extractExcitedStatesData();
+        // 用户要求：没找到 TDDFT 时直接报错退出
+        if (!extractExcitedStatesData()) {
+            return false;
+        }
+        // 轨道能量提取失败不影响生成（仅用于 oH/oL 注释）
         extractOrbitalEnergies();
     }
     
@@ -402,6 +407,9 @@ std::string OrbConfigGenerator::generateExcitedStateNotes(const std::string& sta
 }
 
 bool OrbConfigGenerator::extractExcitedStatesData() {
+    // 每次重新提取，先清空缓存
+    excitedStatesData_.clear();
+
     // 查找log文件
     std::string logFile = logFileName_;
     if (logFile.empty()) {
@@ -427,11 +435,26 @@ bool OrbConfigGenerator::extractExcitedStatesData() {
             std::cerr << "无效的Gaussian文件" << std::endl;
             return false;
         }
+
+        // 预检查：没有 TDDFT 关键段落就直接报错退出（避免进入深解析）
+        const auto& tddftHits = gaussianFile.getLineIndicesContaining(
+            "Excitation energies and oscillator strengths:"
+        );
+        if (tddftHits.empty()) {
+            std::cerr << "未在log中找到TDDFT段落（Excitation energies and oscillator strengths:），退出。" << std::endl;
+            return false;
+        }
         
         bane::TDDFTAnalysis tddftAnalysis(gaussianFile);
         tddftAnalysis.parseExcitedStates();
-        
-        auto excitedStates = tddftAnalysis.getExcitedStates();
+
+        // 只取最后一个 TDDFT block（通常代表最终结果）
+        const auto& blocks = tddftAnalysis.getTDDFTBlocksRef();
+        if (blocks.empty()) {
+            std::cerr << "TDDFT解析后未获得任何block，退出。" << std::endl;
+            return false;
+        }
+        const auto& excitedStates = blocks.back().states;
         
         for (const auto& state : excitedStates) {
             if (state.state_number > 10) break; // 只处理前10个
@@ -458,9 +481,14 @@ bool OrbConfigGenerator::extractExcitedStatesData() {
                     if (!first) {
                         trans << "\n";
                     }
-                    trans << transition.from_orbital << "->" << transition.to_orbital
-                         << "=" << std::fixed << std::setprecision(5) 
-                         << transition.coefficient;
+                    // banelib 支持反向跃迁（<-）
+                    if (!transition.is_reverse_transition) {
+                        trans << transition.from_orbital << "->" << transition.to_orbital;
+                    } else {
+                        trans << transition.from_orbital << "<-" << transition.to_orbital;
+                    }
+                    trans << "=" << std::fixed << std::setprecision(5)
+                          << transition.coefficient;
                     first = false;
                 }
             }

@@ -1,30 +1,36 @@
 #pragma once
 
+#include <cstddef>
+#include <memory>
 #include <string>
 #include <vector>
-#include <memory>
 
 namespace bane {
 
 class GaussianFile {
 public:
-    // 构造函数
-    GaussianFile();  // 添加默认构造函数
+    GaussianFile();
     explicit GaussianFile(const std::string& filename);
     ~GaussianFile();
 
-    // 文件检查
     bool isValid() const;
     bool isGaussianOutput() const;
-    
-    // 获取和设置内容
+
+    // Backward-compatible API (returns copies).
     std::vector<std::string> getContent() const;
-    void setContent(const std::string& content);  // 添加setContent方法
     std::string getLine(size_t lineNumber) const;
-    
-    // 文件信息
+
+    // New zero-copy APIs.
+    const std::vector<std::string>& getContentRef() const noexcept;
+    const std::string& getLineRef(size_t lineNumber) const noexcept;
+
+    // Cached line indices for substring lookups.
+    const std::vector<size_t>& getLineIndicesContaining(const std::string& needle) const;
+
     std::string getFilename() const;
     size_t getLineCount() const;
+
+    void setContent(const std::string& content);
 
 private:
     class Impl;

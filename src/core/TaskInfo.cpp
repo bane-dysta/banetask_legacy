@@ -20,7 +20,8 @@ TaskInfo::TaskInfo() :
     totcore(0),
     totmem(0),
     hasControl(false),
-    runifdef("") {
+    runifdef(""),
+    gaussianVerbosity("") {
 }
 
 TaskInfo::~TaskInfo() {
@@ -41,7 +42,8 @@ TaskInfo::TaskInfo(const std::string& name, const std::string& program) :
     totcore(0),
     totmem(0),
     hasControl(false),
-    runifdef("") {
+    runifdef(""),
+    gaussianVerbosity("") {
 }
 
 TaskInfo::TaskInfo(const TaskInfo& other) :
@@ -64,7 +66,8 @@ TaskInfo::TaskInfo(const TaskInfo& other) :
     totcore(other.totcore),
     totmem(other.totmem),
     hasControl(other.hasControl),
-    runifdef(other.runifdef) {
+    runifdef(other.runifdef),
+    gaussianVerbosity(other.gaussianVerbosity) {
 }
 
 TaskInfo& TaskInfo::operator=(const TaskInfo& other) {
@@ -89,6 +92,7 @@ TaskInfo& TaskInfo::operator=(const TaskInfo& other) {
         totmem = other.totmem;
         hasControl = other.hasControl;
         runifdef = other.runifdef;
+        gaussianVerbosity = other.gaussianVerbosity;
     }
     return *this;
 }
